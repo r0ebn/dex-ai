@@ -89,18 +89,18 @@ export function Wallet() {
   const passphraseFields = needPassphrase ? (
     <div className="sb-grid">
       <label className="sb-field">
-        Wallet passphrase
+        Wallet password
         <input className="sb-input" type="password" autoComplete="new-password" value={walletPass} onChange={(e) => setWalletPass(e.target.value)} />
         <small>At least {data.passphraseMinLength} characters. It encrypts the key on this machine and is never stored — lose it and the wallet cannot be unlocked.</small>
       </label>
       <label className="sb-field">
-        The same passphrase again
+        Repeat wallet password
         <input className="sb-input" type="password" autoComplete="new-password" value={walletPass2} onChange={(e) => setWalletPass2(e.target.value)} />
         <small>{walletPass && walletPass !== walletPass2 ? 'These do not match yet.' : 'Typed twice so a typo cannot lock your money away.'}</small>
       </label>
     </div>
   ) : (
-    <p className="sb-muted">The wallet passphrase comes from this server's environment (WALLET_PASSPHRASE), so there is nothing to type here.</p>
+    <p className="sb-muted">The wallet password comes from this server's environment (WALLET_PASSPHRASE), so there is nothing to type here.</p>
   );
 
   const importForm = (
@@ -117,14 +117,14 @@ export function Wallet() {
           rows={3}
           autoComplete="off"
           spellCheck={false}
-          placeholder="Phantom / Solflare private key (base58), a JSON byte array [12, 34, …], or a 32-byte seed"
+          placeholder="Paste your private key"
           value={privateKey}
           onChange={(e) => setPrivateKey(e.target.value)}
         />
-        <small>Not a recovery phrase — wallets derive different accounts from phrases, so DEX AI refuses them. The key is encrypted in the same request, never logged and never shown back.</small>
+        <small>Just paste it — DEX AI detects the format itself. Not a recovery phrase. The key is encrypted in the same request, never logged and never shown back.</small>
       </label>
       <label className="sb-field">
-        Your owner passphrase
+        Your owner password
         <input className="sb-input" type="password" autoComplete="current-password" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} />
         <small>Importing a key asks the same proof as exporting one.</small>
       </label>
@@ -261,7 +261,7 @@ export function Wallet() {
           <div className="sb-wallet-form" style={{ marginTop: 18 }}>
             {!signer.unlocked && needPassphrase ? (
               <label className="sb-field" style={{ maxWidth: 360 }}>
-                Wallet passphrase
+                Wallet password
                 <input className="sb-input" type="password" autoComplete="current-password" value={unlockPass} onChange={(e) => setUnlockPass(e.target.value)} />
               </label>
             ) : null}
