@@ -3,13 +3,14 @@
  * The old picker (Sahabat Lunar Shrine, Neo Rain City, Moon Shrine, Starlight
  * Coast, Midnight Room, Senja Sky) is gone, shrine artwork and sakura with it.
  *
- * Day is the original Azure Daydream: the sunny coastal-sky artwork under a
- * light wash. Night is the same sky after dark — deep azure, the same artwork
- * under a heavy night wash, sky-blue ink that stays easy on the eyes. It is
- * its own palette, not an old theme renamed.
+ * Day is Azure Daydream under our own painted sky (made for this project,
+ * 11 Dec 2026; see design-v2.css) and its light wash. Night is the same sky
+ * after dark — deep azure, a heavy night wash, code-drawn stars and a
+ * crescent moon where the sun stood, sky-blue ink that stays easy on the
+ * eyes. It is its own palette, not an old theme renamed.
  *
  * The choice lives in the same localStorage key the picker always used.
- * Anything stored by the old picker ('sahabat', 'anime-city', 'anime-sky',
+ * Anything stored by the old picker ('sahabat', 'anime-city',
  * …) is not a value this file knows, so it falls gracefully to Azure day;
  * the boot script in index.html rewrites it once, and a stored day/night
  * choice is always honoured after that.

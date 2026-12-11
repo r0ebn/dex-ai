@@ -120,15 +120,18 @@
  * Room, Senja Sky) was removed here, shrine artwork and sakura with it; the old
  * .webp files may still sit in client/public, but nothing references them.
  *
- * Day is the original Azure Daydream of 2026-12-06 — same sunny coastal-sky
- * artwork, same washes, surfaces and ink. The one honest change: the accent and
+ * Day keeps the Azure Daydream of 2026-12-06 — same washes, surfaces and ink —
+ * under a new sky made for this project on 2026-12-11 (provenance in
+ * design-v2.css): painted cumulus framing an open, calm azure centre, so the
+ * Hunter Core stays the star. The accent and
  * semantic inks are deepened a step, because the original sky blue, green and
  * amber sat at 2.5-3.5:1 on the white glass and small chips and numbers were
  * hard to read. Measured now on the card surface: text 14.6:1, muted 7.2:1,
  * faint 6.2:1, accent 5.8:1, up/down 5.3:1, warn 4.9:1, white on accent 5.8:1.
  *
  * Night is the same sky after dark, not an old theme renamed: deep azure glass
- * over the same artwork under a heavy night wash (design-v2.css), sky-blue ink,
+ * over the same sky under a heavy night wash, plus a code-drawn starfield and
+ * crescent moon where the sun stood (design-v2.css), sky-blue ink,
  * no indigo, no sunset halo. On the night card: text 13.1:1, muted 8.8:1,
  * faint 6.7:1, accent 7.1:1, up 8.4:1, down 7.6:1, warn 9.7:1.
  */
@@ -137,7 +140,7 @@
   --bg: #dceef8; --bg-sunken: #c9e2f2;
   --surface: rgba(255, 255, 255, 0.96); --surface-2: rgba(246, 251, 254, 0.97); --surface-3: rgba(238, 247, 252, 0.98);
   --border: #a9c8de; --border-strong: #7fabcc; --line: #c2dcee;
-  --sidebar-bg: linear-gradient(rgba(238, 248, 252, 0.93), rgba(238, 248, 252, 0.98)), url('/anime-sky.webp') center / cover no-repeat;
+  --sidebar-bg: linear-gradient(rgba(238, 248, 252, 0.9), rgba(238, 248, 252, 0.96)), url('/azure-daydream.webp') center / cover no-repeat;
   --topbar-bg: rgba(242, 249, 253, 0.95);
   --bg-glass: rgba(246, 251, 254, 0.96); --scrim: rgba(70, 110, 140, 0.35); --page-halo: rgba(255, 190, 90, 0.16);
   --text: #152a40; --heading: #071a2c; --muted: #3c5a74; --faint: #47647e;
@@ -159,7 +162,7 @@
   --bg: #0a1c2e; --bg-sunken: #071524;
   --surface: rgba(16, 39, 61, 0.92); --surface-2: rgba(21, 48, 74, 0.93); --surface-3: rgba(28, 59, 88, 0.95);
   --border: #2a4d6e; --border-strong: #3e6a91; --line: #21405c;
-  --sidebar-bg: linear-gradient(rgba(8, 22, 38, 0.9), rgba(8, 22, 38, 0.97)), url('/anime-sky.webp') center / cover no-repeat;
+  --sidebar-bg: linear-gradient(rgba(8, 22, 38, 0.87), rgba(8, 22, 38, 0.95)), url('/azure-daydream.webp') center / cover no-repeat;
   --topbar-bg: rgba(9, 25, 42, 0.92);
   --bg-glass: rgba(13, 32, 52, 0.94); --scrim: rgba(3, 10, 18, 0.66); --page-halo: rgba(93, 185, 245, 0.13);
   --text: #e3f0fa; --heading: #f7fbff; --muted: #aec9dd; --faint: #8fb0c7;
