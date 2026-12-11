@@ -1,0 +1,57 @@
+import { Link } from 'react-router-dom';
+import { useHome } from '../hooks/useHome';
+import { Controls } from '../components/Controls';
+import { MesinBelumTerhubung } from '../components/SahabatLayout';
+import { PositionCard } from '../components/PositionCard';
+import { HunterCore } from '../components/HunterCore';
+import { hasil } from '../lib/sahabat';
+
+export function Posisi() {
+  const { home } = useHome();
+  if (!home) return <div className="sb-page"><MesinBelumTerhubung /></div>;
+  const total = home.positions.reduce((n, p) => n + (p.pnlUsd ?? 0), 0);
+
+  return (
+    <div className="sb-page">
+      <section>
+        <p className="sb-greet">Positions</p>
+        <h1 className="sb-sentence">
+          {home.positions.length
+            ? `${home.positions.length} ${home.positions.length === 1 ? 'position' : 'positions'} under watch, ${home.positions.length === 1 ? '' : 'together '}${total >= 0 ? 'above' : 'below'} water at ${hasil(total)}.`
+            : home.running
+              ? 'Nothing is being held right now — and that is fine.'
+              : 'The engine is resting, nothing is being held.'}
+        </h1>
+        <p className="sb-sub">
+          Each position tells who caught it, why it was bought, which brakes are guarding it, and how
+          much longer it may be held. A score of 72 or more is <b>Elite</b>, 68–71 is <b>Watchlist</b>.
+        </p>
+      </section>
+
+      {home.idleReason && home.running ? (
+        <div className="sb-idle" role="status"><span aria-hidden="true">🍃</span><span><b>Why the engine is quiet?</b> {home.idleReason}</span></div>
+      ) : null}
+
+      {home.positions.length ? (
+        <div className="sb-positions">
+          {home.positions.map((p) => <PositionCard key={p.id} p={p} detail />)}
+        </div>
+      ) : (
+        <section className="sb-card sb-empty">
+          <HunterCore mood={home.running && !home.paused ? 'hunting' : 'resting'} />
+          <h2>The hunters’ hands are still empty</h2>
+          <p>
+            {home.running
+              ? 'They are on watch; nothing has passed every filter yet. This patience is part of the strategy, not a sign of breakage.'
+              : 'Start a paper session from Home, and the positions they catch will tell their stories here.'}
+          </p>
+          {!home.running ? (
+            <p style={{ marginTop: 18 }}><Link to="/" className="sb-btn sb-btn--primary" style={{ textDecoration: 'none' }}>To the ticket on Home</Link></p>
+          ) : null}
+        </section>
+      )}
+
+      <Controls />
+    </div>
+  );
+}

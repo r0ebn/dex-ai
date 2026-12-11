@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- The Hunter Core at coin size: azure radar orb in a gold crescent,
+       one orbiting dot per hunter, the Elite-gold spark. Same drawing as
+       client/src/components/Brand.tsx, on a deep-azure tile. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#123f6e"/><stop offset="100%" stop-color="#071c38"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="35%" cy="26%" r="85%">
+      <stop offset="0%" stop-color="#8fd2f8"/><stop offset="42%" stop-color="#1b7dc2"/><stop offset="100%" stop-color="#0a2e57"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe19a"/><stop offset="100%" stop-color="#d99a16"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7.5" fill="url(#bg)"/>
+  <ellipse cx="16" cy="16.5" rx="14" ry="6.6" fill="none" stroke="#5db9f5" stroke-width="1.1" opacity=".8" transform="rotate(-20 16 16.5)"/>
+  <circle cx="16.5" cy="16.5" r="8.2" fill="url(#orb)"/>
+  <path d="M 12.7 8.8 A 8.2 8.2 0 1 0 12.7 24.2 A 6.7 6.7 0 1 1 12.7 8.8 Z" fill="url(#gold)"/>
+  <circle cx="16.5" cy="16.5" r="8.2" fill="none" stroke="#8fd2f8" stroke-width=".8" opacity=".8"/>
+  <circle cx="17.6" cy="15.7" r="4" fill="#081f3d"/>
+  <circle cx="17.6" cy="15.7" r="3.3" fill="#eaf7ff"/>
+  <circle cx="18.2" cy="15.5" r="2" fill="#1593d8"/>
+  <circle cx="18.2" cy="15.5" r="1.05" fill="#061a2e"/>
+  <circle cx="17.5" cy="14.7" r=".6" fill="#ffffff"/>
+  <g stroke="#ffffff" stroke-width=".7">
+    <circle cx="3.6" cy="9.8" r="2.2" fill="#14b98a"/>
+    <circle cx="28.4" cy="21.5" r="2.2" fill="#e35b9d"/>
+    <circle cx="21.5" cy="3.8" r="1.9" fill="#35a5ec"/>
+  </g>
+  <path d="M 27.6 3.4 Q 28 5.6 30.2 6 Q 28 6.4 27.6 8.6 Q 27.2 6.4 25 6 Q 27.2 5.6 27.6 3.4 Z" fill="#f4bd45"/>
+</svg>

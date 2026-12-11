@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#dceef8" />
+    <script>
+      // One theme, Azure Daydream, in two lights. Paint the stored mode before
+      // the stylesheet and the app render: no flash of the wrong sky. A value
+      // from the old theme picker ('sahabat', 'anime-city', 'anime-sky', …)
+      // falls gracefully to Azure day and is rewritten once, here.
+      (function () {
+        var theme = 'azure-day';
+        try {
+          var saved = window.localStorage.getItem('dexai.theme.v2');
+          if (saved === 'azure-day' || saved === 'azure-night') theme = saved;
+          else if (saved !== null) window.localStorage.setItem('dexai.theme.v2', theme);
+        } catch (error) {
+          theme = 'azure-day';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.colorScheme = theme === 'azure-night' ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'azure-night' ? '#0a1c2e' : '#dceef8');
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <title>DEX AI Sahabat — three hunters, one wallet</title>
+    <meta
+      name="description"
+      content="The DEX AI Sahabat dashboard: three Solana paper-trading hunters that tell their story in plain English."
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+{
+  "extends": "./client/tsconfig.app.json",
+  "include": ["client/src"]
+}

@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+owner-setup-token
+logs/
+*.log
+.DS_Store
+# Wallet keystores and exports must never be committed, wherever they land.
+*keystore*.json
+/wallet-export*
+**/wallet-export*.txt
+**/wallet-export*.json
+*.pem
+*.key

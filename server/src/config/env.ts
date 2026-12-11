@@ -1,0 +1,67 @@
+/**
+ * Shared environment settings and safe one-level Vault reference resolution.
+ */
+export const SOLANA_RPC_URL_KEY = 'SOLANA_RPC_URL';
+export const LEGACY_SOLANA_RPC_URL_KEY = 'SOALAN_RPC_URL';
+
+export type EnvSource = 'primary' | 'legacy' | 'unset';
+
+export interface SolanaRpcSetting {
+  url: string | null;
+  source: EnvSource;
+  via?: string;
+}
+
+const VAULT_REFERENCE = /^\{\{\s*vault\.([A-Za-z0-9_]+)\s*\}\}$/;
+
+export interface ResolvedEnvValue {
+  value: string | null;
+  via?: string;
+}
+
+export function resolveEnvValue(
+  key: string,
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedEnvValue {
+  const configured = env[key]?.trim();
+  if (!configured) return { value: null };
+
+  const match = VAULT_REFERENCE.exec(configured);
+  if (!match) {
+    if (configured.includes('{{vault.')) return { value: null };
+    return { value: configured };
+  }
+
+  const via = match[1] as string;
+  const target = env[via]?.trim();
+  if (!target || target.includes('{{vault.')) return { value: null, via };
+  return { value: target, via };
+}
+
+export function resolveSolanaRpcUrl(
+  env: NodeJS.ProcessEnv = process.env,
+): SolanaRpcSetting {
+  const primary = resolveEnvValue(SOLANA_RPC_URL_KEY, env);
+  if (primary.value) {
+    return primary.via
+      ? { url: primary.value, source: 'primary', via: primary.via }
+      : { url: primary.value, source: 'primary' };
+  }
+
+  const legacy = resolveEnvValue(LEGACY_SOLANA_RPC_URL_KEY, env);
+  if (legacy.value) {
+    return legacy.via
+      ? { url: legacy.value, source: 'legacy', via: legacy.via }
+      : { url: legacy.value, source: 'legacy' };
+  }
+
+  return { url: null, source: 'unset' };
+}
+
+export function resolveHeliusRpcUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return resolveEnvValue('HELIUS_RPC_URL', env).value;
+}
+
+export function resolveHeliusApiKey(env: NodeJS.ProcessEnv = process.env): string | null {
+  return resolveEnvValue('HELIUS_API_KEY', env).value;
+}

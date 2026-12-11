@@ -1,0 +1,190 @@
+# DEX AI
+
+**Mesin pemburu memecoin Solana yang kamu jalankan sendiri. Mesinmu, kuncimu, wallet-mu — paper dulu.**
+
+*[Read in English](README.md)*
+
+DEX AI mengawasi memecoin Solana sepanjang waktu, melewatkan setiap kandidat
+ke saringan yang ketat dan bisa dijelaskan, dan kebanyakan berkata **tidak**.
+Mesin ini dibuat untuk orang sabar yang ingin mempelajari bagaimana pemburu
+otomatis benar-benar berperilaku — setiap keputusan, setiap penolakan, dan
+setiap alasannya ditulis di tempat yang bisa kamu baca — sebelum ada satu
+koin sungguhan pun yang dipertaruhkan.
+
+![Hunter Core, beristirahat dan berburu, mode siang dan malam](docs/assets/hunter-core.png)
+
+> **Jujur dulu, sebelum apa pun.** Memecoin bisa menjadi nol dalam hitungan
+> menit, dan kebanyakan memang begitu. Ini bukan nasihat keuangan, bukan
+> mesin pencetak uang, dan **tidak ada yang mengklaim mesin ini menguntungkan**
+> — mesin ini sedang diuji secara terbuka bersama komunitasnya, dan mode
+> paper adalah jalannya. Kalau suatu hari kamu trading live, pakailah hanya
+> uang yang sanggup kamu relakan hilang seluruhnya.
+
+## Fee developer, terang di depan
+
+Tidak ada tulisan kecil, jadi ini ditaruh dekat atas:
+
+- **Swap live membawa fee developer 0,5% per sisi** (50 bps, sekitar **1,0%
+  pulang-pergi**), dalam SOL, di atas fee pool dan slippage. Fee itu pergi ke
+  wallet publik `8qfZqWyff37vANoRK3D3oR3ctB2gq8Dz6MfSPmx98EUH`.
+- **Mode paper tidak pernah dikenai biaya apa pun.** Selamanya.
+- Fee bisa kamu matikan sepenuhnya dengan `DEV_FEE_BPS=0` di `.env` kamu. Itu
+  saklar mati sungguhan, bukan hiasan — kodenya ada di sini untuk diperiksa.
+- Fee ini gagal-aman: ia hanya aktif sesudah akun fee wSOL developer
+  (`DcX73iofaV25NxvqaKwAwVpPC7bDUuNwzycexhzih1Ar`) terverifikasi di chain.
+  **Saat rilis ini dibuat, akun itu belum terinisialisasi, jadi dalam praktik
+  fee saat ini nonaktif** dan swap berjalan tanpanya; halaman Wallet selalu
+  menampilkan status dan alasannya secara langsung.
+
+Membiarkan fee menyala adalah cara proyek ini tetap terawat. Mematikannya
+adalah hakmu sebagai orang yang menjalankan mesinnya. Keduanya tidak apa-apa.
+
+## Apa yang mesin ini lakukan
+
+Tiga pemburu berbagi satu wallet dan satu set rem:
+
+- **New Token** — pemburu token yang baru lahir, mengawasi pasangan segar
+  untuk perilaku sungguhan, bukan kebisingan peluncuran.
+- **Momentum** — mengikuti arus selagi arusnya kuat, pada pasangan mapan yang
+  benar-benar bergerak.
+- **P6 Fast** — menangkap lonjakan cepat, hanya sebentar, dengan batas waktu ketat.
+
+Filosofinya *saring dulu, trading jarang*:
+
+- Kandidat dinilai dengan skor, bukan perasaan. **Jalur Elite 72+**, **jalur
+  Trial 68–71** dengan ukuran lebih kecil; di bawah itu, tidak ada apa-apa.
+  Data yang hilang menurunkan cakupan dan bisa memblokir pembelian sama
+  sekali — mesin tidak pernah mengarang angka yang tidak diberikan kepadanya.
+- Aturan perilaku membaca pola hidup token sejauh ini, tekanan beli, dan
+  akselerasi volume, lalu menolak bentuk-bentuk yang biasanya berarti jebakan.
+- Penjaga memeriksa silang holder dan risiko kontrak di chain, ditambah
+  RugCheck, Solana Tracker, dan catatan narasi X lewat Monid yang opsional
+  (dicatat, tidak pernah menjadi gerbang sendirian).
+- Harga datang dari **Jupiter** lebih dulu, penemuan dari DexScreener, candle
+  dari GeckoTerminal. Setiap keputusan mencatat sumber mana yang memberi
+  harga, dan kapan.
+- **Halaman Brain** memperlihatkan mesin berpikir secara langsung: corong
+  kandidat, keputusan terakhir beserta alasan penolakannya, dan apa yang
+  sedang diawasi. Tangan kosong itu normal di sini. Kesabaran adalah bagian
+  dari strategi.
+- Jalan keluar dikelola (take profit, stop loss, trailing, likuiditas,
+  momentum, waktu), jeda tidak pernah menjebak modal, dan buku besarnya satu
+  berkas SQLite di disk kamu yang bisa kamu periksa, cadangkan, dan pulihkan.
+
+Dashboard-nya **Azure Daydream**, siang dan malam, dengan Hunter Core di
+jantungnya. Home, Brain, Positions, Journal, Wallet, Settings — kata-kata
+sederhana, bukan kostum terminal.
+
+## Mulai cepat
+
+Kamu butuh **Node.js 20 atau lebih baru (22 LTS disarankan)** dan git. Linux
+dan WSL2 adalah rumah yang teruji; macOS seharusnya berjalan dengan cara yang
+sama (skripnya bash biasa); di Windows, pakailah WSL2 dengan Ubuntu, bukan
+Windows asli — itulah jalur yang jujur dan didukung.
+
+```bash
+git clone <url-repo-ini> dex-ai
+cd dex-ai
+./setup.sh     # memasang root + server + dashboard, membuat .env, build
+./start.sh     # satu proses, dashboard + API
+```
+
+Lalu buka **http://127.0.0.1:3001**.
+
+Jalan pertama: layar setup meminta token setup sekali pakai. Token itu
+ditulis ke `data/owner-setup-token` di mesinmu (hanya bisa kamu baca).
+Tempel sekali, pilih passphrase pemilikmu (12+ karakter), dan token itu
+membakar dirinya sendiri. Kamu mulai dalam **mode paper dengan uang mainan**.
+Isi tiket sesi — modal awal, pemburu mana yang ikut, rem milikmu sendiri —
+lalu tekan mulai kapan kamu siap. Tidak ada yang terburu-buru di sini.
+
+Hari kalender dan rekap malam memakai zona waktu mesinmu, atau `DEX_AI_TIME_ZONE` bila kamu
+mengisi nama IANA di `.env`. Server terikat ke `127.0.0.1` secara bawaan. Biarkan begitu kecuali kamu
+benar-benar paham arti membuka konsol trading ke luar; kalau memang harus
+bisa dijangkau, pasang TLS dan kontrol akses (atau VPN) di depannya lebih
+dulu. Lihat [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Kunci opsional — semuanya opsional
+
+Mode paper berjalan **tanpa kunci berbayar dan tanpa kunci apa pun**. Setiap
+kunci di bawah adalah milikmu sendiri, di mesinmu, dan masing-masing mundur
+dengan anggun (dan mengatakannya di catatan) bila tidak ada. Semuanya diberi
+komentar di [`.env.example`](.env.example).
+
+| Variabel | Apa yang ditambahkannya | Tanpanya |
+| --- | --- | --- |
+| `SOLANA_RPC_URL` | RPC milikmu sendiri (ada tingkat gratis). Konsentrasi holder butuh `getTokenLargestAccounts`. | Endpoint publik; ia membatasi data holder, jadi skor terbatasi dan pembelian terblokir memang begitu desainnya. Ini kunci pertama yang layak diambil. |
+| `JUPITER_API_KEY` | Kunci gratis Jupiter milikmu: 60 permintaan/menit, bukan 30. | Tanpa kunci, lebih lambat, tetap jalan. |
+| `HELIUS_API_KEY` | Intelijen wallet / bukti smart-money, cadangan RPC. | Komponen itu absen dan cakupan mengatakannya. |
+| `SOLANA_TRACKER_API_KEY` | Pendapat risiko kedua untuk kandidat yang sudah lolos. | Penjaga mati dengan anggun. |
+| `MONID_API_KEY` | Catatan narasi X, hanya dicatat, anggaran harian. | Lapis mati dengan anggun. |
+| `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USER_IDS` | Bot milikmu sendiri: notifikasi dan perintah, hanya untuk id numerikmu. | Tanpa bot; dashboard lengkap tanpanya. |
+
+Jangan pernah membagikan kunci, dan jangan pernah commit `.env` kamu. Tidak
+ada orang dari proyek ini yang akan memintanya.
+
+## Wallet, live SOL, dan gerbangnya
+
+Paper adalah dolar dan uang mainan. Live, kalau kamu pernah ke sana, adalah
+**SOL**: pembelian SOL → token, penjualan token → SOL lewat Jupiter, dengan
+dolar ditampilkan di samping SOL sungguhan supaya kamu selalu tahu mana yang nyata.
+
+- Buat wallet di aplikasi, atau impor satu (secret key base58 atau array byte
+  JSON; frasa pemulihan ditolak dengan sengaja). Seed dienkripsi seketika
+  (scrypt + AES-256-GCM), tidak pernah dicatat, tidak pernah dikembalikan.
+- **Pakai wallet trading khusus.** Jangan pernah wallet utama, jangan pernah
+  wallet berisi uang yang kamu butuhkan. Siapa pun yang meminta private key
+  atau frasa seed kamu sedang merampokmu, termasuk yang mengaku kami.
+- Live terkunci di balik gerbang ketat, semuanya, berurutan: lolos pemeriksaan
+  keamanan, **14 hari catatan paper**, **minimal 10 fill paper**, wallet
+  terverifikasi, dan frasa otorisasi yang diketik. Tidak ada tombol jalan
+  pintas, dan itu disengaja. Cadangan gas dilindungi pada pembelian dan tidak
+  pernah bisa menjebak jalan keluar.
+
+Rinciannya, termasuk apa yang *belum* terbukti di chain, ditulis apa adanya di
+[docs/COMMUNITY-CORE.md](docs/COMMUNITY-CORE.md) dan
+[docs/LIVE-EXECUTION.md](docs/LIVE-EXECUTION.md).
+
+## Risiko, tanpa gula
+
+- Memecoin itu bermusuhan: rug, honeypot, wash trading, sniper, dan
+  likuiditas yang lenyap. Saringan mengurangi paparan; ia tidak menghapusnya.
+- Trading otomatis bisa kehilangan uang lebih cepat daripada trading manual,
+  terutama dengan dana sungguhan, pool tipis, dan jaringan padat.
+- Fill paper adalah model (quote sungguhan, slippage merugikan), bukan janji.
+  Hasil live akan berbeda, biasanya lebih buruk.
+- Perangkat lunak ini masih muda dan sedang diuji bersama komunitasnya. Tidak
+  ada rekam jejak yang dijual kepadamu di sini, karena memang belum ada yang
+  bisa dijual.
+- Kamu bertanggung jawab atas kuncimu, mesinmu, pajakmu, dan aturan
+  setempatmu. Ini perangkat lunak, bukan nasihat keuangan.
+
+## Pengembangan
+
+```bash
+npm test            # seluruh tes server
+npm run test:client # tes dashboard
+npm run typecheck
+npm run build
+npm run dev         # API di 3001, server dev dashboard di 3000
+```
+
+Bacaan lanjutan: [arsitektur](docs/ARCHITECTURE.md),
+[mesin paper](docs/PAPER-ENGINE.md), [intelijen chart](docs/CHART-INTELLIGENCE.md),
+[model keamanan](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md).
+
+## Berkontribusi
+
+Selamat datang, sungguhan. Kontribusi paling berharga sekarang adalah laporan
+paper yang jujur ("saringan ini meloloskan X, ini catatan keputusannya"), bug
+yang bisa direproduksi, perbaikan ketahanan provider, dan tes. Tolong jaga
+aturan rumah: tidak ada angka karangan, data hilang tetap hilang, jalan
+keluar tidak pernah terjebak, rahasia tidak pernah dicatat, dan perubahan
+yang melonggarkan gerbang keamanan butuh alasan sangat bagus dan sebuah tes.
+Celah keamanan lewat jalur privat dulu — lihat [SECURITY.md](SECURITY.md).
+
+## Lisensi
+
+[MIT](LICENSE) © r0ebn. Jalankan, fork, belajar darinya. Kalau suatu hari ia
+membantumu, membiarkan fee developer menyala — atau sekadar membagikan apa
+yang pemburumu ajarkan — membuat proyek ini tetap hidup.

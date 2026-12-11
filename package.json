@@ -1,0 +1,31 @@
+{
+  "name": "dex-ai",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted Solana memecoin hunting engine: three hunters, strict filters, paper first. Your machine, your keys, your wallet.",
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build && npm --prefix server run build",
+    "start": "node server/dist/index.js",
+    "migrate": "npm --prefix server run migrate",
+    "backup": "npm --prefix server run db:backup --",
+    "restore": "npm --prefix server run db:restore --",
+    "test": "npm --prefix server test",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "setup": "bash setup.sh",
+    "test:client": "vitest run --root client tests"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "author": "r0ebn"
+}
