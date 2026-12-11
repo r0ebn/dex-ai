@@ -16,6 +16,7 @@ import type { LiveResult, LiveSwapRequest } from '../src/execution/live.js';
 import { activeLiveSession, liveStatePayload, startLiveSession, stopLiveSession } from '../src/trading/live-session.js';
 import { dexscreenerUrl } from '../src/api/sahabat.js';
 import { ownerAuthEnabled } from '../src/config/env.js';
+import { setOwnerPassphrase } from '../src/auth/owner.js';
 import type { Db } from '../src/db/client.js';
 
 const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
@@ -123,6 +124,26 @@ describe('sign-in off by default, optional by env', () => {
     // Key export never opens without owner sign-in.
     seedWallet(db);
     await request(app).post('/api/wallet/export/authorize').send({ passphrase: 'x'.repeat(14), address: 'whatever' }).expect(400);
+  });
+
+  it('an old database with a stored passphrase still opens with no password (11 Dec lockout)', async () => {
+    // The owner's real install: a passphrase from before sign-in became
+    // opt-in, OWNER_AUTH_ENABLED absent. The server said authEnabled:false
+    // all along; the frontend demanded a CSRF token that never exists and
+    // showed "Welcome back" on every reload. This pins the server half —
+    // configured:true must never re-lock anything — and the client half is
+    // gatePhaseFor in client/tests/owner-gate.test.tsx.
+    const db = makeDb({ paper_trading_state: 'stopped' });
+    setOwnerPassphrase(db, 'an-old-forgotten-owner-password');
+    const app = createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent' });
+    const session = await request(app).get('/api/auth/session').expect(200);
+    expect(session.body).toEqual({
+      configured: true, authenticated: true, authEnabled: false,
+      csrfToken: null, expiresAt: null, setupLocked: true,
+    });
+    await request(app).get('/api/mode').expect(200);
+    await request(app).get('/api/status').expect(200);
+    await request(app).get('/api/live/state').expect(200);
   });
 
   it('a wallet created with sign-in off is encrypted at rest and never returned plain', async () => {

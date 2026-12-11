@@ -1,8 +1,32 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { auth, onAuthLost, setCsrfToken } from '../lib/api';
+import { auth, onAuthLost, setCsrfToken, type AuthSession } from '../lib/api';
 import { BrandMark } from './Brand';
 
-type Phase = 'loading' | 'login' | 'setup' | 'ready';
+type Phase = 'loading' | 'login' | 'setup' | 'ready' | 'unreachable';
+
+/**
+ * What the gate does with a session answer — pure, because this exact
+ * decision locked the owner out of his own dashboard (11 Dec 2026).
+ *
+ * Sign-in was turned off by default on the server that day: the probe
+ * answers `{ authEnabled: false, authenticated: true, csrfToken: null }`.
+ * The gate, never updated, still demanded `authenticated && csrfToken`
+ * before opening, fell through with a null token, and read the old
+ * database's stored passphrase (`configured: true`) as "show the login".
+ * Backend verified authEnabled:false, browser showed "Welcome back" on
+ * every reload, for a password nobody needed or remembered. A fresh
+ * install fared no better: not configured meant the setup screen.
+ *
+ * The rule now, in order: auth explicitly off means open, whatever an old
+ * database still holds and with no CSRF token to wait for; auth on means
+ * the full old contract, a live session with its token or the form.
+ * `authEnabled` absent (an older engine) keeps the old contract too.
+ */
+export function gatePhaseFor(session: AuthSession): 'ready' | 'login' | 'setup' {
+  if (session.authEnabled === false) return 'ready';
+  if (session.authenticated && session.csrfToken) return 'ready';
+  return session.configured ? 'login' : 'setup';
+}
 
 const MIN_LENGTH = 12;
 const LOGIN_MARKER = 'dex.login.pending';
@@ -87,10 +111,12 @@ const API_STATE_TEXT: Record<ApiState, string> = {
 };
 
 /**
- * The door to the dashboard. Nothing inside the app renders until the server confirms a live owner
- * session; every write later carries the per-session CSRF token, and a 401 anywhere comes back here.
- * First-run setup additionally demands the one-time setup token from the server host, so a visitor
- * of a shared or public URL cannot claim ownership.
+ * The door to the dashboard — open by default since 11 Dec 2026. With owner sign-in off
+ * (the default) the probe says so and the desk simply opens, old stored passphrase or not.
+ * With OWNER_AUTH_ENABLED=true nothing inside renders until the server confirms a live owner
+ * session; every write later carries the per-session CSRF token, and a lost session comes back
+ * here. First-run setup additionally demands the one-time setup token from the server host, so
+ * a visitor of a shared or public URL cannot claim ownership.
  */
 export function OwnerGate({ children }: { children: React.ReactNode }) {
   const [phase, setPhase] = useState<Phase>('loading');
@@ -111,9 +137,9 @@ export function OwnerGate({ children }: { children: React.ReactNode }) {
       try {
         const session = await auth.session();
         if (cancelled) return;
-        if (session.authenticated && session.csrfToken) {
+        if (gatePhaseFor(session) === 'ready') {
           clearLoginMarker();
-          setCsrfToken(session.csrfToken);
+          setCsrfToken(session.csrfToken); // null when sign-in is off: no token exists, none is sent
           setPhase('ready');
           return;
         }
@@ -127,11 +153,13 @@ export function OwnerGate({ children }: { children: React.ReactNode }) {
         }
         clearLoginMarker();
         setSetupLocked(Boolean(session.setupLocked));
-        setPhase(session.configured ? 'login' : 'setup');
+        setPhase(gatePhaseFor(session));
       } catch (err: unknown) {
         if (cancelled) return;
+        // An unreachable engine is not a locked door: never answer a failed
+        // probe with a password form (the other half of the 11 Dec bug).
         setError(err instanceof Error ? err.message : 'The engine cannot be reached yet.');
-        setPhase('login');
+        setPhase('unreachable');
       }
     };
 
@@ -205,6 +233,40 @@ export function OwnerGate({ children }: { children: React.ReactNode }) {
         <div className="card auth-card">
           <p className="muted">Checking your session…</p>
         </div>
+      </div>
+    );
+  }
+
+  if (phase === 'unreachable') {
+    return (
+      <div className="auth-shell">
+        <main className="card auth-card" aria-labelledby="auth-title">
+          <div className="brand auth-brand">
+            <BrandMark size={26} />
+            <span>
+              <span className="brand-name">DEX AI</span>
+              <br />
+              <span className="brand-sub">The owner’s private desk</span>
+            </span>
+          </div>
+          <h1 className="card-title auth-title" id="auth-title">
+            The engine is not answering yet
+          </h1>
+          <p className="muted auth-lede">
+            {error ?? 'The engine cannot be reached yet.'} Nothing is locked and no password is
+            being asked for — start the engine, then check again.
+          </p>
+          <button
+            type="button"
+            className="btn btn--primary auth-submit"
+            onClick={() => {
+              setPhase('loading');
+              probe();
+            }}
+          >
+            Check again
+          </button>
+        </main>
       </div>
     );
   }
