@@ -450,8 +450,8 @@ export function statusPayload(db: Db) {
     dataCoverage: gaps?.coverage ?? null,
     notes: [
       'Phase 3: Jupiter execution path (quote → sign → send → confirm → verify → reconcile) with an isolated signer.',
-      'Phase 5: release build — verified backups, deployment and runbook docs, release checklist.',
-      'Live trading is locked behind four gates; see /api/live/gates.',
+      'Release build — verified backups and deployment docs.',
+      'Live trading starts only from the dashboard ticket, one real-money confirmation and the wallet password; it has not yet been proven with real money (docs/LIVE-TEST.md).',
     ],
   };
 }
