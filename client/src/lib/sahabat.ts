@@ -39,6 +39,15 @@ export interface SahabatPosition {
   holdLimitMinutes: number | null;
   pattern: string | null;
   score: number | null;
+  /**
+   * Highest price seen since entry (positions.high_water_price), and the
+   * entry price it must be read against. Both optional: an older engine
+   * sends neither, and the brake bar then honestly shows no peak rather
+   * than inventing one. highWaterPrice alone is uninterpretable — a raw
+   * price says nothing without the entry it rose from.
+   */
+  highWaterPrice?: number | null;
+  entryPrice?: number | null;
   /** Opsional: rincian sinyal bila backend menyertakannya di payload. */
   signal?: Record<string, unknown> | string | null;
   signalDetail?: Record<string, unknown> | string | null;
@@ -58,6 +67,13 @@ export interface SahabatHome {
   season: { label: string; solChangeH24: number | null; caution: boolean };
   hunters: SahabatHunter[];
   positions: SahabatPosition[];
+  /**
+   * True when the engine has its own Solana RPC endpoint, false when it is
+   * falling back to the public one (holder data unavailable there).
+   * Optional: an older engine does not send it, and undefined must never
+   * be read as an accusation — the onboarding card shows only on === false.
+   */
+  rpcConfigured?: boolean;
 }
 
 export interface SahabatCatatan {
@@ -281,6 +297,7 @@ export interface SahabatBrain {
     status: string | null;
     discovered: number | null;
     priced: number | null;
+    pricedNote?: string | null;
     scored: number | null;
     decisions: { buy: number; wait: number; reject: number };
     lastP6At: string | null;
@@ -293,6 +310,8 @@ export interface SahabatBrain {
   stream: BrainItem[];
   watchlist: BrainItem[];
   shadow: { tracked: number; wouldHaveWon: number; wouldHaveLost: number; note: string; today: number };
+  /** Same contract as SahabatHome.rpcConfigured: only === false means the public RPC. */
+  rpcConfigured?: boolean;
 }
 
 /** "just now" / "4 minutes ago" / "today 1:05 PM" — a thought's age, kindly. */

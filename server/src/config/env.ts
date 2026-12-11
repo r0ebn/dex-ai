@@ -58,6 +58,27 @@ export function resolveSolanaRpcUrl(
   return { url: null, source: 'unset' };
 }
 
+/** The public endpoint everyone shares: present in a setting, still not "your own RPC". */
+export const PUBLIC_SOLANA_RPC_HOST = 'api.mainnet-beta.solana.com';
+
+/**
+ * True only when the owner installed their own Solana RPC — SOLANA_RPC_URL
+ * (or its legacy spelling, through the same resolver) set to a real URL that
+ * is not the public mainnet-beta endpoint. A boolean and nothing more: the
+ * URL itself usually carries an API key, so it never reaches a payload, a
+ * log line, or this function's caller.
+ */
+export function ownSolanaRpcConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  const { url } = resolveSolanaRpcUrl(env);
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname !== PUBLIC_SOLANA_RPC_HOST;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveHeliusRpcUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   return resolveEnvValue('HELIUS_RPC_URL', env).value;
 }

@@ -37,6 +37,7 @@ import {
 } from '../trading/paper-session.js';
 import { DEFAULT_STRATEGY_KEYS, paperStrategyOptions, PaperStrategySelectionError } from '../strategies/paper-compat.js';
 import { DEFAULT_TICKET_SETTINGS, StrategySettingsError, strategyAllocation } from '../trading/session-strategies.js';
+import { API_VERSION } from '../version.js';
 
 export interface ApiDeps {
   db: Db;
@@ -91,7 +92,7 @@ export function createRouter({ db, market, logger, chart, reschedule, liveEngine
   // Liveness: the process is up and serving. It does NOT touch the database, so a slow or locked
   // disk cannot make a supervision probe restart a healthy process mid-request.
   router.get('/health', (_req, res) => {
-    res.status(200).json({ ok: true, uptimeSeconds: Math.round(process.uptime()), version: '0.1.0' });
+    res.status(200).json({ ok: true, uptimeSeconds: Math.round(process.uptime()), version: API_VERSION });
   });
 
   // Readiness: everything a request needs is usable. A failing dependency answers 503 with the
@@ -118,7 +119,7 @@ export function createRouter({ db, market, logger, chart, reschedule, liveEngine
         }
       })(),
       uptimeSeconds: Math.round(process.uptime()),
-      version: '0.1.0',
+      version: API_VERSION,
     });
   });
 

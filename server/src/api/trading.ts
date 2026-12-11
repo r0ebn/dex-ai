@@ -286,7 +286,7 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
     const open = db
       .prepare(
         `SELECT id, token_mint, symbol, opened_at, entry_price, entry_amount_usd, qty_remaining,
-                cost_basis_usd, last_price, entry_sol_lamports
+                cost_basis_usd, last_price, high_water_price, entry_sol_lamports
            FROM positions WHERE mode = 'live' AND state = 'open' ORDER BY id DESC`,
       )
       .all() as Record<string, unknown>[];
@@ -308,6 +308,7 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
         costBasisUsd: row.cost_basis_usd,
         qtyRemaining: qty,
         priceUsd,
+        highWaterPrice: typeof row.high_water_price === 'number' ? row.high_water_price : null,
         priceSource: live ? live.source : priceUsd !== null ? 'last-mark' : null,
         valueUsd,
         valueSol: valueUsd !== null && solPrice ? valueUsd / solPrice.priceUsd : null,

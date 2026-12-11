@@ -12,6 +12,7 @@ import { USDC_MINT, type JupiterClient } from './jupiter.js';
 import { DEFAULT_SLIPPAGE_CONFIG, priceImpactPct, quoteSlippage, type SlippageQuote } from './slippage.js';
 import { activeSessionId, paperTradingEnabled } from '../trading/paper-session.js';
 import { activeSessionConfig, activeStrategyKeys, strategyBudgetStatus, strategyOpenCount, ticketSettingsFor } from '../trading/session-strategies.js';
+import { clearFillBlock, fillBlockFromPaperOrder, recordFillBlock } from './fill-block.js';
 
 export interface PaperSettings {
   capital: CapitalSettings;
@@ -135,7 +136,7 @@ function findOrder(db: Db, key: string): OrderRow | undefined {
 function recordBlocked(
   db: Db,
   key: string,
-  ctx: { tokenMint: string; pairAddress: string | null; strategyKey?: string | null },
+  ctx: { tokenMint: string; pairAddress: string | null; strategyKey?: string | null; decisionId?: number | null },
   side: 'buy' | 'sell',
   status: 'blocked' | 'rejected',
   error: string,
@@ -149,6 +150,9 @@ function recordBlocked(
        VALUES (?, ?, ?, ?, ?, ?, 'paper', ?, ?, ?, ?, ?)`,
     )
     .run(`${key}:${status}:${now}:${Math.random().toString(36).slice(2, 8)}`, now, now, ctx.tokenMint, ctx.pairAddress, side, status, error, JSON.stringify(raw), activeSessionId(db), ctx.strategyKey ?? null);
+  // The same refusal, on the decision itself, so the Brain can say exactly
+  // why an approved coin was never bought instead of listing possibilities.
+  if (side === 'buy') recordFillBlock(db, ctx.decisionId, fillBlockFromPaperOrder(error, raw, now));
   return Number(row.lastInsertRowid);
 }
 
@@ -217,7 +221,10 @@ export async function executePaperBuy(deps: ExecutionDeps, ctx: BuyContext): Pro
     });
     return empty('STRATEGY_NOT_SELECTED');
   }
-  if (!Number.isFinite(ctx.expectedPrice) || ctx.expectedPrice <= 0) return empty('NO_REFERENCE_PRICE');
+  if (!Number.isFinite(ctx.expectedPrice) || ctx.expectedPrice <= 0) {
+    recordFillBlock(db, ctx.decisionId, { code: 'NO_REFERENCE_PRICE', mode: 'paper', detail: { expectedPrice: ctx.expectedPrice ?? null } });
+    return empty('NO_REFERENCE_PRICE');
+  }
 
   // DEX AI 2.0 ticket: one wallet, slots per strategy. When the session carries
   // ticket settings they govern size, slots and exits; the global reserve,
@@ -226,7 +233,7 @@ export async function executePaperBuy(deps: ExecutionDeps, ctx: BuyContext): Pro
   // Cash, the pool-liquidity cap, duplicates and slippage limits still apply.
   const ticket = ticketSettingsFor(db, ctx.strategyKey);
   if (ticket && sessionId && ctx.strategyKey && strategyOpenCount(db, sessionId, ctx.strategyKey) >= ticket.maxPositions) {
-    recordBlocked(db, key, ctx, 'buy', 'blocked', 'STRATEGY_SLOTS', { strategyKey: ctx.strategyKey, maxPositions: ticket.maxPositions });
+    recordBlocked(db, key, ctx, 'buy', 'blocked', 'STRATEGY_SLOTS', { strategyKey: ctx.strategyKey, maxPositions: ticket.maxPositions, openPositions: strategyOpenCount(db, sessionId, ctx.strategyKey) });
     return empty('STRATEGY_SLOTS');
   }
   const totalSlots = (activeSessionConfig(db)?.config ?? []).reduce((sum, c) => sum + (c.settings?.maxPositions ?? 0), 0);
@@ -325,6 +332,8 @@ export async function executePaperBuy(deps: ExecutionDeps, ctx: BuyContext): Pro
     recordBlocked(db, key, ctx, 'buy', 'blocked', `PRICE_IMPACT_LIMIT:${slip.impactPct}%`, {
       impactPct: slip.impactPct,
       limit: settings.max_price_impact_pct,
+      sizeUsd,
+      liquidityUsd: ctx.liquidityUsd,
       quote: quoteRaw,
     });
     return { ...empty('PRICE_IMPACT_LIMIT'), priceImpactPct: slip.impactPct };
@@ -332,6 +341,10 @@ export async function executePaperBuy(deps: ExecutionDeps, ctx: BuyContext): Pro
 
   if (slip.exceedsLimit) {
     recordBlocked(db, key, ctx, 'buy', 'blocked', `SLIPPAGE_LIMIT:${slip.requiredBps}bps>${settings.max_slippage_bps}bps`, {
+      requiredBps: slip.requiredBps,
+      maxSlippageBps: settings.max_slippage_bps,
+      impactPct: slip.impactPct,
+      sizeUsd,
       slippage: slip,
       quote: quoteRaw,
     });
@@ -354,7 +367,7 @@ export async function executePaperBuy(deps: ExecutionDeps, ctx: BuyContext): Pro
     });
   }
   if (sizeUsd < MIN_TRADE_USD) {
-    recordBlocked(db, key, ctx, 'buy', 'blocked', 'BELOW_MIN_TRADE', { sizeUsd, cash: portfolio.cash_usd });
+    recordBlocked(db, key, ctx, 'buy', 'blocked', 'BELOW_MIN_TRADE', { sizeUsd, cash: portfolio.cash_usd, minTradeUsd: MIN_TRADE_USD, feeUsd });
     return { ...empty('BELOW_MIN_TRADE'), priceImpactPct: slip.impactPct };
   }
 
@@ -462,6 +475,7 @@ export async function executePaperBuy(deps: ExecutionDeps, ctx: BuyContext): Pro
 
   try {
     const { orderId, positionId } = write();
+    clearFillBlock(db, ctx.decisionId);
     return {
       ok: true,
       duplicate: false,

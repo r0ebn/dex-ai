@@ -74,6 +74,20 @@ Filosofinya *saring dulu, trading jarang*:
 - Jalan keluar dikelola (take profit, stop loss, trailing, likuiditas,
   momentum, waktu), jeda tidak pernah menjebak modal, dan buku besarnya satu
   berkas SQLite di disk kamu yang bisa kamu periksa, cadangkan, dan pulihkan.
+- Instalasi baru memindai **setiap 5 menit** secara bawaan (database yang
+  sudah ada tetap memakai interval pilihan pemiliknya), dan Brain mengatakan
+  terus terang berapa koin yang ditemukan tanpa harga segar untuk dinilai,
+  beserta sebabnya.
+- Bila pembelian yang sudah disetujui tetap tidak menjadi posisi, **alasan
+  penolakannya dicatat persis** — dampak harga dan batasnya, uang yang bebas,
+  slot yang terbuka, pemeriksaan modal yang gagal — jadi "buy, tapi tidak
+  ada posisi" tidak pernah menjadi misteri.
+- Memulai sesi cukup **satu layar**: ringkasan tiket dan bilah mulai menempel
+  di pandangan sementara kamu membuka hanya lipatan yang mau diubah, dan
+  tiga rem (rugi keras, trailing, target) terbaca sebagai satu bilah.
+- **Trade History tinggal di halaman Positions**, di bawah posisi terbuka:
+  seluruh buku yang sudah selesai, terbaru lebih dulu, lengkap dengan logo
+  koin, jalur, pemburu, harga masuk, harga keluar, hasil, dan alasan berakhirnya.
 
 Dashboard-nya **Azure Daydream**, siang dan malam, dengan Hunter Core di
 jantungnya. Home, Brain, Positions, Journal, Wallet, Settings — kata-kata
@@ -135,6 +149,11 @@ komentar di [`.env.example`](.env.example).
 | `SOLANA_TRACKER_API_KEY` | Pendapat risiko kedua untuk kandidat yang sudah lolos. | Penjaga mati dengan anggun. |
 | `MONID_API_KEY` | Catatan narasi X, hanya dicatat, anggaran harian. | Lapis mati dengan anggun. |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USER_IDS` | Bot milikmu sendiri: notifikasi dan perintah, hanya untuk id numerikmu. | Tanpa bot; dashboard lengkap tanpanya. |
+
+Bila `SOLANA_RPC_URL` belum ada, dashboard-nya sendiri menampilkan kartu
+yang mengatakannya, menjelaskan pemburu mana yang terikat dan kenapa, lalu
+menuntunmu mengambil kunci gratis — tidak perlu mengubek dokumentasi hanya
+untuk tahu kenapa tidak ada yang membeli.
 
 Jangan pernah membagikan kunci, dan jangan pernah commit `.env` kamu. Tidak
 ada orang dari proyek ini yang akan memintanya.

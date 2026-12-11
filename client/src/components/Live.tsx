@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type LiveState, type WalletOverview } from '../lib/api';
 import { HUNTERS, hasil, hariJam, uang, type HunterKey } from '../lib/sahabat';
@@ -6,6 +6,8 @@ import { useMode } from '../hooks/useMode';
 import { CoinLogo } from './CoinLogo';
 import { HunterCore } from './HunterCore';
 import { TokenLink, dexscreenerUrlOf } from './TokenLink';
+import { BrakeBar, peakPctOf } from './BrakeBar';
+import { HunterRow, NumField, rapi, remRingkas } from './TicketParts';
 
 /**
  * Live trading, plainly: the same three hunters and the same ticket as paper,
@@ -36,17 +38,6 @@ export function useLive() {
 interface Brakes { takeProfitPct: number; stopLossPct: number; trailingPct: number; maxPositions: number; sizeSol: number }
 const DEFAULTS: Brakes = { takeProfitPct: 20, stopLossPct: 10, trailingPct: 10, maxPositions: 5, sizeSol: 0.1 };
 
-function Field(props: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; hint?: string; disabled?: boolean }) {
-  return (
-    <label className="sb-field">
-      {props.label}
-      <input className="sb-input" type="number" inputMode="decimal" value={Number.isFinite(props.value) ? props.value : ''}
-        step={props.step ?? 1} min={props.min} disabled={props.disabled}
-        onChange={(e) => props.onChange(e.target.valueAsNumber)} />
-      {props.hint ? <small>{props.hint}</small> : null}
-    </label>
-  );
-}
 
 export function LiveEmergency({ onDone }: { onDone?: () => void }) {
   const { refresh } = useMode();
@@ -84,24 +75,50 @@ export function LivePositions({ live }: { live: LiveState }) {
   }
   return (
     <div className="sb-positions">
-      {live.openPositions.map((p) => (
-        <article className="sb-card sb-position sb-position--live" key={p.id}>
-          <div className="sb-row sb-row--coin">
-            <CoinLogo symbol={p.symbol} mint={p.mint} imageUrl={p.imageUrl} />
-            <span className="sb-grow">
-              <b><TokenLink url={dexscreenerUrlOf(p.mint, p.pairAddress, p.pairUrl)} symbol={p.symbol} /></b>{' '}
-              <span className="sb-chip sb-chip--live-money">LIVE</span>{' '}
-              <span className="sb-muted">{p.strategy ?? ''}{p.lane ? ` · ${p.lane}` : ''} · opened {hariJam(p.openedAt)}</span>
-            </span>
-            <span className="sb-num"><b>{hasil(p.pnlUsd)}</b></span>
-          </div>
-          <div className="sb-facts">
-            <span>Bought with <b>{solFmt(p.entrySol)}</b> ({uang(p.costBasisUsd)})</span>
-            <span>Worth now <b>{uang(p.valueUsd)}</b></span>
-            <span>Brakes <b>+{p.takeProfitPct}% / −{p.stopLossPct}% / trail {p.trailingPct}%</b></span>
-          </div>
-        </article>
-      ))}
+      {live.openPositions.map((p) => {
+        // The bar is measured from the entry price the brakes use, never
+        // from cost basis: fees would quietly bend every marker.
+        const currentPct = p.pnlPct
+          ?? (p.entryPriceUsd && p.entryPriceUsd > 0 && p.priceUsd !== null
+            ? ((p.priceUsd - p.entryPriceUsd) / p.entryPriceUsd) * 100
+            : null);
+        return (
+          <article className="sb-card sb-position sb-position--live" key={p.id} data-hunter={p.strategy ?? undefined} data-lane={p.lane ?? undefined}>
+            <div className="sb-pos-head">
+              <CoinLogo symbol={p.symbol} mint={p.mint} imageUrl={p.imageUrl} size={62} className="sb-coin--hero" />
+              <div>
+                <div className="sb-pos-symbol">
+                  <TokenLink url={dexscreenerUrlOf(p.mint, p.pairAddress, p.pairUrl)} symbol={p.symbol} />{' '}
+                  <span className="sb-chip sb-chip--live-money">LIVE</span>
+                </div>
+                <div className="sb-muted">{p.strategy ?? ''}{p.lane ? ` · ${p.lane}` : ''} · opened {hariJam(p.openedAt)}</div>
+              </div>
+              <div className="sb-pos-pnl">
+                <b className={p.pnlUsd === null || p.pnlUsd === 0 ? 'sb-flat' : p.pnlUsd > 0 ? 'sb-up' : 'sb-down'}>{hasil(p.pnlUsd)}</b>
+                <span>now {uang(p.valueUsd)}</span>
+              </div>
+            </div>
+            {currentPct !== null || p.entryPriceUsd ? (
+              <BrakeBar
+                input={{
+                  takeProfitPct: p.takeProfitPct,
+                  stopLossPct: p.stopLossPct,
+                  trailingPct: p.trailingPct,
+                  currentPct,
+                  peakPct: peakPctOf(p.entryPriceUsd, p.highWaterPrice),
+                }}
+              />
+            ) : null}
+            <div className="sb-facts">
+              <span>Bought with <b>{solFmt(p.entrySol)}</b> ({uang(p.costBasisUsd)})</span>
+              <span>Worth now <b>{uang(p.valueUsd)}</b></span>
+              {currentPct === null && !p.entryPriceUsd ? (
+                <span>Brakes <b>+{p.takeProfitPct}% / −{p.stopLossPct}% / trail {p.trailingPct}%</b></span>
+              ) : null}
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -153,24 +170,102 @@ export function LiveJournal({ live }: { live: LiveState }) {
   );
 }
 
-export function LiveHome() {
-  const { live, wallet, error, refresh } = useLive();
-  const { refresh: refreshMode } = useMode();
+/**
+ * The one moment real money is agreed to, never folded, never hurried: the
+ * exact SOL and its dollars, which wallet, what each hunter opens with, that
+ * all of it can be lost, and the wallet password asked here and nowhere
+ * else. It takes over the ticket's pinned start bar, so it is wholly on
+ * screen wherever the reader was standing in the folds — compactness stops
+ * at this panel's edge.
+ */
+export function LiveRealMoneyConfirm(props: {
+  hunters: { name: string; sizeSol: number }[];
+  budgetSol: number;
+  dollars: string;
+  address: string;
+  password: string;
+  onPassword: (v: string) => void;
+  busy: boolean;
+  onStart: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="sb-tk-real">
+      <p style={{ margin: 0 }}>
+        <b>This is real money.</b> {props.hunters.map((h) => h.name).join(' + ')} will hunt autonomously with up to{' '}
+        <b>{solFmt(props.budgetSol)}{props.dollars}</b> from wallet <code>{props.address.slice(0, 8)}…</code>,
+        opening {props.hunters.map((h) => `${h.name} ${solFmt(h.sizeSol, 3)}`).join(', ')} per position.
+        It can lose money, including all of the budget. Exits, brakes and the emergency stop stay on; nothing else will ask you first.
+      </p>
+      <div className="sb-tk-real-row">
+        <label className="sb-field sb-tk-real-pass">
+          Wallet password
+          <input className="sb-input" type="password" autoComplete="current-password" value={props.password} onChange={(e) => props.onPassword(e.target.value)} />
+          <small>The one time it is asked: it unlocks the encrypted key in memory for this session only.</small>
+        </label>
+        <div className="sb-actions sb-tk-real-go">
+          <button type="button" className="sb-btn sb-btn--live sb-tk-start" disabled={props.busy || !props.hunters.length} onClick={props.onStart}>
+            {props.busy ? 'Reconciling with the chain…' : `Yes — start live with ${solFmt(props.budgetSol)} of real money`}
+          </button>
+          <button type="button" className="sb-btn sb-btn--ghost" onClick={props.onCancel}>Not yet</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The live ticket in the paper ticket's exact shape (TicketParts.tsx):
+ * budget on the left with the wallet it draws from, three hunter switches
+ * with their brakes at a glance, every number under that hunter's Tune, and
+ * the start bar pinned to the bottom of the screen. Live has no advanced
+ * fold because it never had those fields — nothing is invented here, and
+ * nothing that existed is gone. The numbers are the ones that were always
+ * here; only the furniture moved.
+ */
+export function LiveTicket(props: {
+  address: string;
+  balanceSol: number | null;
+  balanceUsd: number | null;
+  gasReserveSol: number;
+  solPrice: number | null;
+  /** Real positions still on chain from an earlier session, if any. */
+  openCount: number;
+  onStarted: (note: string) => void;
+}) {
   const [ikut, setIkut] = useState<Record<HunterKey, boolean>>({ new_token: true, momentum: true, p6: true });
   const [rem, setRem] = useState<Record<HunterKey, Brakes>>({ new_token: { ...DEFAULTS }, momentum: { ...DEFAULTS }, p6: { ...DEFAULTS } });
   const [budgetSol, setBudgetSol] = useState(0.5);
+  const [buka, setBuka] = useState<Record<HunterKey, boolean>>({ new_token: false, momentum: false, p6: false });
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
-  const [stopping, setStopping] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
 
-  if (!live) return <div className="sb-page"><p className="sb-notice">{error ?? 'Reaching the engine…'}</p></div>;
-  const solPrice = wallet?.solPrice?.priceUsd ?? null;
+  // The confirmation is taller than the bar it replaces, and on a phone the
+  // pinned bar can be clamped by the top of its own card — which would put
+  // the password or the final button below the screen at the one moment
+  // that must be wholly visible. So the page, not the reader, does the
+  // small scroll that brings the whole panel in.
+  useEffect(() => {
+    if (!confirming || !barRef.current) return;
+    const lewat = barRef.current.getBoundingClientRect().bottom - (window.innerHeight - 12);
+    if (lewat > 0) {
+      window.scrollBy({ top: lewat, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }, [confirming]);
+
+  const { solPrice } = props;
   const dollars = (sol: number) => (solPrice ? ` ≈ ${uang(sol * solPrice)}` : '');
   const dipilih = HUNTERS.filter((h) => ikut[h.key]);
-  const running = live.status === 'running';
+  const totalSlot = dipilih.reduce((n, h) => n + (rem[h.key].maxPositions || 0), 0);
+  // Any change to the deal withdraws a confirmation already on screen: the
+  // real-money panel only ever names numbers the reader has just seen.
+  const ubahRem = (key: HunterKey, field: keyof Brakes) => (v: number) => {
+    setRem((r) => ({ ...r, [key]: { ...r[key], [field]: v } }));
+    setConfirming(false);
+  };
 
   const start = async () => {
     setBusy(true); setGalat(null);
@@ -189,12 +284,143 @@ export function LiveHome() {
         ...(password ? { walletPassphrase: password } : {}), confirmed: true,
       });
       setPassword(''); setConfirming(false);
-      setNote(`Live trading is running with real money: ${solFmt(budgetSol)}${dollars(budgetSol)} on the ticket, ${dipilih.map((h) => h.name).join(' + ')} hunting.`);
-      refresh(); refreshMode();
+      props.onStarted(`Live trading is running with real money: ${solFmt(budgetSol)}${dollars(budgetSol)} on the ticket, ${dipilih.map((h) => h.name).join(' + ')} hunting.`);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : String(err));
     } finally { setBusy(false); }
   };
+
+  return (
+    <section className="sb-card sb-card--live sb-tk" aria-labelledby="live-tiket-h">
+      <div className="sb-tk-head">
+        <div>
+          <p className="sb-label">Live session ticket · real SOL</p>
+          <h2 className="sb-h" id="live-tiket-h" style={{ marginTop: 6 }}>One wallet, your choice of hunters</h2>
+        </div>
+        <p className="sb-sub sb-tk-head-note">
+          20% profit target · 10% loss brake · 10% trailing, max 5 positions each by default.
+          Sizes stay in SOL — dollars are just today’s translation — and Trial opens at half size.
+          Start smaller than feels exciting; memecoins can go to zero.
+        </p>
+      </div>
+
+      <div className="sb-tk-body">
+        <div className="sb-tk-money sb-tk-money--live">
+          <label className="sb-field">
+            Session budget
+            <span className="sb-tk-amount sb-tk-amount--sol">
+              <input
+                className="sb-input" type="number" inputMode="decimal" step={0.05} min={0.01} aria-label="Session budget in SOL"
+                value={Number.isFinite(budgetSol) ? budgetSol : ''}
+                onChange={(e) => { setBudgetSol(e.target.valueAsNumber); setConfirming(false); }}
+              />
+              <span aria-hidden="true">SOL</span>
+            </span>
+            <small>Open positions may never commit more than this{dollars(budgetSol || 0)}. The gas reserve stays outside it.</small>
+          </label>
+          <p className="sb-tk-math" role="status">
+            In the wallet now <b>{solFmt(props.balanceSol)}</b>
+            {props.balanceUsd !== null ? <> · worth <b>{uang(props.balanceUsd)}</b></> : null}
+            {' '}· gas reserve <b>{solFmt(props.gasReserveSol, 3)}</b> always stays behind, so exits can
+            always pay their way out.
+            {props.openCount ? (
+              <> <b>{props.openCount} live position{props.openCount === 1 ? ' is' : 's are'} still open on chain</b> —
+              starting again puts their brakes back on watch; nothing is force-sold.</>
+            ) : null}
+          </p>
+        </div>
+
+        <div className="sb-tk-hunters" role="group" aria-label="Who hunts this live session, and their brakes">
+          {HUNTERS.map((h) => (
+            <HunterRow
+              key={h.key}
+              hunterKey={h.key}
+              name={h.name}
+              watak={h.watak}
+              brakes={remRingkas(rem[h.key])}
+              slots={`${rapi(rem[h.key].maxPositions)} × ${solFmt(rem[h.key].sizeSol, 3)}`}
+              on={ikut[h.key]}
+              onToggle={(on) => { setIkut((s) => ({ ...s, [h.key]: on })); setConfirming(false); }}
+              open={buka[h.key]}
+              onOpen={(open) => setBuka((b) => ({ ...b, [h.key]: open }))}
+              panelId={`tiket-live-${h.key}`}
+            >
+              <div className="sb-grid sb-tk-fields">
+                <NumField label="Profit target (%)" value={rem[h.key].takeProfitPct} min={1} disabled={!ikut[h.key]} onChange={ubahRem(h.key, 'takeProfitPct')} />
+                <NumField label="Loss brake (%)" value={rem[h.key].stopLossPct} step={0.5} min={0.5} disabled={!ikut[h.key]} onChange={ubahRem(h.key, 'stopLossPct')} />
+                <NumField label="Trailing brake (%)" value={rem[h.key].trailingPct} step={0.5} min={0.5} disabled={!ikut[h.key]} onChange={ubahRem(h.key, 'trailingPct')} />
+                <NumField label="Max positions" value={rem[h.key].maxPositions} min={1} disabled={!ikut[h.key]} onChange={ubahRem(h.key, 'maxPositions')} />
+                <NumField label="Size per position (SOL)" value={rem[h.key].sizeSol} step={0.01} min={0.005} disabled={!ikut[h.key]}
+                  hint={solPrice ? `≈ ${uang((rem[h.key].sizeSol || 0) * solPrice)} today` : undefined}
+                  onChange={ubahRem(h.key, 'sizeSol')} />
+              </div>
+              {ikut[h.key] ? (
+                <BrakeBar
+                  preview
+                  input={{
+                    takeProfitPct: rem[h.key].takeProfitPct,
+                    stopLossPct: rem[h.key].stopLossPct,
+                    trailingPct: rem[h.key].trailingPct,
+                  }}
+                />
+              ) : (
+                <p className="sb-muted" style={{ margin: 0 }}>{h.name} is resting this session, so these numbers wait with it. Switch it on to change them.</p>
+              )}
+            </HunterRow>
+          ))}
+        </div>
+      </div>
+
+      {/* Pinned like paper's, with one difference that matters: pressing
+          start does not start anything. This bar becomes the real-money
+          confirmation above, in full, and only that panel can begin. */}
+      <div ref={barRef} className={`sb-tk-bar sb-tk-bar--live ${confirming ? 'sb-tk-bar--confirming' : ''}`}>
+        {galat ? <div className="sb-notice sb-notice--error" role="alert">{galat}</div> : null}
+        {confirming ? (
+          <LiveRealMoneyConfirm
+            hunters={dipilih.map((h) => ({ name: h.name, sizeSol: rem[h.key].sizeSol }))}
+            budgetSol={budgetSol}
+            dollars={dollars(budgetSol)}
+            address={props.address}
+            password={password}
+            onPassword={setPassword}
+            busy={busy}
+            onStart={() => void start()}
+            onCancel={() => { setConfirming(false); setPassword(''); }}
+          />
+        ) : (
+          <div className="sb-tk-bar-row">
+            <p className="sb-tk-confirm sb-tk-confirm--live">
+              <b>Real SOL, real fills.</b> This button starts nothing by itself — the next step names the
+              exact amount and asks for the wallet password before a single lamport can move.
+            </p>
+            <div className="sb-tk-go">
+              <span className="sb-tk-summary">
+                {dipilih.length ? `${dipilih.map((h) => h.name).join(' + ')} · ${totalSlot} ${totalSlot === 1 ? 'slot' : 'slots'} · ${solFmt(budgetSol)}${dollars(budgetSol || 0)}` : 'No hunter switched on yet.'}
+              </span>
+              <button type="button" className="sb-btn sb-btn--live sb-tk-start" disabled={!dipilih.length || !(budgetSol > 0)} onClick={() => setConfirming(true)}>
+                Start live trading…
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function LiveHome() {
+  const { live, wallet, error, refresh } = useLive();
+  const { refresh: refreshMode } = useMode();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [galat, setGalat] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+
+  if (!live) return <div className="sb-page"><p className="sb-notice">{error ?? 'Reaching the engine…'}</p></div>;
+  const solPrice = wallet?.solPrice?.priceUsd ?? null;
+  const running = live.status === 'running';
+
 
   return (
     <div className="sb-page">
@@ -215,6 +441,23 @@ export function LiveHome() {
       {note ? <p className="sb-notice" role="status">{note}</p> : null}
       {galat ? <p className="sb-notice sb-notice--error" role="alert">{galat}</p> : null}
       {error ? <p className="sb-notice sb-notice--error" role="alert">{error}</p> : null}
+
+      {/* Not running, starting is what this page is for — the ticket comes
+          before the wallet card and the empty positions, and carries the
+          balance it draws from so nothing needed is below the fold
+          (11 Dec 2026). Running, or with no wallet yet, the page is
+          exactly what it always was. */}
+      {!running && wallet?.wallet ? (
+        <LiveTicket
+          address={wallet.wallet.address}
+          balanceSol={wallet.balance?.sol ?? null}
+          balanceUsd={wallet.balance?.usd ?? null}
+          gasReserveSol={wallet.gasReserveSol}
+          solPrice={solPrice}
+          openCount={live.openPositions.length}
+          onStarted={(n) => { setNote(n); refresh(); refreshMode(); }}
+        />
+      ) : null}
 
       <section className="sb-card sb-card--live" aria-label="Live wallet now">
         <p className="sb-label">Your live wallet{running ? ' · session running' : ''}</p>
@@ -267,70 +510,6 @@ export function LiveHome() {
         <LivePositions live={live} />
       </section>
 
-      {!running && wallet?.wallet ? (
-        <section className="sb-card sb-card--live" aria-labelledby="live-tiket-h">
-          <p className="sb-label">Live session ticket</p>
-          <h2 className="sb-h" id="live-tiket-h" style={{ marginTop: 6 }}>One wallet, your choice of hunters, real SOL</h2>
-          <p className="sb-sub">
-            By default a 20% profit target, 10% loss brake, 10% trailing brake, max 5 positions each.
-            Sizes are in SOL and stay in SOL — dollars beside them are just today’s translation. The Trial
-            lane opens at half size. Start smaller than feels exciting; memecoins can go to zero.
-          </p>
-          <div className="sb-grid" style={{ marginTop: 20 }}>
-            <Field label="Session budget (SOL)" value={budgetSol} step={0.05} min={0.01}
-              onChange={(v) => { setBudgetSol(v); setConfirming(false); }}
-              hint={`Open positions may never commit more than this${dollars(budgetSol || 0)}. The gas reserve stays outside it.`} />
-          </div>
-          <div style={{ display: 'grid', gap: 14, marginTop: 20 }}>
-            {HUNTERS.map((h) => (
-              <div key={h.key} className={`sb-ticket-hunter ${ikut[h.key] ? '' : 'sb-ticket-hunter--off'}`}>
-                <label className="sb-check">
-                  <input type="checkbox" checked={ikut[h.key]} onChange={(e) => { setIkut((s) => ({ ...s, [h.key]: e.target.checked })); setConfirming(false); }} />
-                  <span><b>{h.name}</b> — {h.watak.toLowerCase()}.</span>
-                </label>
-                <div className="sb-grid">
-                  {([['Profit target (%)', 'takeProfitPct', 1, 1], ['Loss brake (%)', 'stopLossPct', 0.5, 0.5], ['Trailing brake (%)', 'trailingPct', 0.5, 0.5], ['Max positions', 'maxPositions', 1, 1]] as const).map(([label, field, step, min]) => (
-                    <Field key={field} label={label} value={rem[h.key][field]} step={step} min={min} disabled={!ikut[h.key]}
-                      onChange={(v) => { setRem((r) => ({ ...r, [h.key]: { ...r[h.key], [field]: v } })); setConfirming(false); }} />
-                  ))}
-                  <Field label="Size per position (SOL)" value={rem[h.key].sizeSol} step={0.01} min={0.005} disabled={!ikut[h.key]}
-                    hint={solPrice ? `≈ ${uang((rem[h.key].sizeSol || 0) * solPrice)} today` : undefined}
-                    onChange={(v) => { setRem((r) => ({ ...r, [h.key]: { ...r[h.key], sizeSol: v } })); setConfirming(false); }} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {confirming ? (
-            <div className="sb-notice sb-notice--live" style={{ marginTop: 20 }}>
-              <p style={{ margin: '0 0 12px' }}>
-                <b>This is real money.</b> {dipilih.map((h) => h.name).join(' + ')} will hunt autonomously with up to{' '}
-                <b>{solFmt(budgetSol)}{dollars(budgetSol)}</b> from wallet <code>{wallet.wallet.address.slice(0, 8)}…</code>,
-                opening {dipilih.map((h) => `${h.name} ${solFmt(rem[h.key].sizeSol, 3)}`).join(', ')} per position.
-                It can lose money, including all of the budget. Exits, brakes and the emergency stop stay on; nothing else will ask you first.
-              </p>
-              <label className="sb-field" style={{ maxWidth: 360 }}>
-                Wallet password
-                <input className="sb-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                <small>The one time it is asked: it unlocks the encrypted key in memory for this session only.</small>
-              </label>
-              <div className="sb-actions" style={{ marginTop: 14 }}>
-                <button type="button" className="sb-btn sb-btn--live" disabled={busy || !dipilih.length} onClick={() => void start()}>
-                  {busy ? 'Reconciling with the chain…' : `Yes — start live with ${solFmt(budgetSol)} of real money`}
-                </button>
-                <button type="button" className="sb-btn sb-btn--ghost" onClick={() => { setConfirming(false); setPassword(''); }}>Not yet</button>
-              </div>
-            </div>
-          ) : (
-            <div className="sb-actions" style={{ marginTop: 20 }}>
-              <button type="button" className="sb-btn sb-btn--live" disabled={!dipilih.length || !(budgetSol > 0)} onClick={() => setConfirming(true)}>
-                Start live trading…
-              </button>
-              <span className="sb-muted">{dipilih.length ? `${dipilih.map((h) => h.name).join(' + ')} · budget ${solFmt(budgetSol)}${dollars(budgetSol || 0)}` : 'No hunter ticked yet.'}</span>
-            </div>
-          )}
-        </section>
-      ) : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, auth, request, setCsrfToken, type SettingsResponse } from '../lib/api';
-import { angka, persen, sejak, type SahabatBrain, type SahabatCatatan } from '../lib/sahabat';
+import { angka, persen, sejak, type SahabatBrain } from '../lib/sahabat';
 import { Controls } from '../components/Controls';
 
 /** Yang disentuh pemilik di depan; sisanya terlipat. Rem kerugian harian sudah pensiun. */
@@ -36,7 +36,6 @@ export function Setelan() {
   const [lama, setLama] = useState('');
   const [baru, setBaru] = useState('');
   const [otak, setOtak] = useState<SahabatBrain | null>(null);
-  const [kuota, setKuota] = useState<SahabatCatatan['usage'] | null>(null);
 
   const ambil = useCallback(async () => {
     try {
@@ -49,14 +48,14 @@ export function Setelan() {
     }
   }, []);
   useEffect(() => { void ambil(); }, [ambil]);
-  // Keadaan mesin dan kuota penjaga, dari endpoint baca-saja yang sudah ada.
-  // Gagal ambil tidak apa-apa: kartu-kartunya berkata jujur, setelan tetap jalan.
+  // Keadaan mesin, dari endpoint baca-saja yang sudah ada. Kuota penjaga
+  // (RugCheck dan kawan-kawan) sengaja tidak ditampilkan di dashboard
+  // (11 Des 2026): backend tetap mencatatnya, pengguna tidak perlu tabelnya.
+  // Gagal ambil tidak apa-apa: kartunya berkata jujur, setelan tetap jalan.
   useEffect(() => {
     let hidup = true;
     void request<SahabatBrain>('/sahabat/brain', { signal: AbortSignal.timeout(4_000) })
       .then((b) => { if (hidup) setOtak(b); }).catch(() => undefined);
-    void request<SahabatCatatan>('/sahabat/catatan', { signal: AbortSignal.timeout(4_000) })
-      .then((c) => { if (hidup) setKuota(c.usage); }).catch(() => undefined);
     return () => { hidup = false; };
   }, []);
 
@@ -193,26 +192,6 @@ export function Setelan() {
       </section>
       </div>
 
-      <div className="sb-duo">
-      <section className="sb-card sb-card--soft" aria-label="Guards and quotas">
-        <h2 className="sb-h">Guards &amp; quotas</h2>
-        <p className="sb-sub">RugCheck, Solana Tracker and the X narrative only speak for candidates that already passed everything else, so their quotas stay small.</p>
-        {kuota === null ? (
-          <p className="sb-sub" style={{ marginTop: 10 }}>Usage cannot be read right now.</p>
-        ) : kuota.length ? (
-          <div className="sb-rows" style={{ marginTop: 8 }}>
-            {kuota.map((u) => (
-              <div className="sb-row" key={u.provider}>
-                <div className="sb-grow"><b>{u.provider}</b>{u.note ? <div className="sb-muted">{u.note}</div> : null}</div>
-                <div className="sb-muted" style={{ textAlign: 'right' }}><b style={{ color: 'var(--heading)' }}>{angka(u.callsToday)}</b> today · {angka(u.callsMonth)} this month</div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="sb-sub" style={{ marginTop: 10 }}>No guard calls recorded yet — the first clean candidate will wake them.</p>
-        )}
-      </section>
-
       <section className="sb-card sb-card--soft" aria-label="About this engine">
         <h2 className="sb-h">About this engine</h2>
         <p className="sb-sub">
@@ -228,7 +207,6 @@ export function Setelan() {
         </div>
         <p className="sb-muted" style={{ marginTop: 16 }}>The PAPER | LIVE switch at the top is the only mode control — there is deliberately no second one hiding here.</p>
       </section>
-      </div>
 
 
       {data && lanjutan.length ? (

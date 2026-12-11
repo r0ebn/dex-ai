@@ -434,6 +434,15 @@ export interface LivePositionView {
   closedAt: string | null; entryUsd: number; entrySol: number | null; costBasisUsd: number; qtyRemaining: number;
   priceUsd: number | null; valueUsd: number | null; pnlUsd: number | null; realizedPnlUsd: number;
   takeProfitPct: number; stopLossPct: number; trailingPct: number; exitReason: string | null; notes: string | null;
+  /**
+   * For the brake bar: entryPriceUsd is the entry price the brakes are
+   * measured from (live-session.ts already sends it; the client type had
+   * simply never declared it). highWaterPrice and pnlPct are optional,
+   * for when the engine sends them — without a peak the bar says so
+   * rather than guessing, and it is never drawn from cost basis, because
+   * fees would quietly bend every marker.
+   */
+  entryPriceUsd?: number | null; highWaterPrice?: number | null; pnlPct?: number | null;
 }
 export interface LiveState {
   mode: 'paper' | 'live'; status: 'running' | 'stopped';

@@ -195,7 +195,7 @@ export function createScheduler({
     markTimer.unref?.();
   };
 
-  const intervalMs = () => Math.max(30, Number(getSettings(db).scan_interval_seconds ?? 3600)) * 1000;
+  const intervalMs = () => Math.max(30, Number(getSettings(db).scan_interval_seconds ?? 300)) * 1000;
 
   const publishNextScan = (at: Date | null) => {
     try {

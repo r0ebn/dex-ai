@@ -170,7 +170,8 @@ describe('Brain (baca-saja)', () => {
     expect(by('ELITE')).toMatchObject({ verdict: 'bought', laneLabel: 'Elite', guards: { rugcheck: 'clean', solanaTracker: 'clean', narrativeMentions: 12 } });
     expect(by('ELITE').reason).toContain('caught by the Elite lane');
     expect(by('TRIAL')).toMatchObject({ verdict: 'through', laneLabel: 'Trial' });
-    expect(by('TRIAL').reason).toContain('no position was opened from it');
+    // This fixture recorded no fill refusal, so the Brain admits exactly that.
+    expect(by('TRIAL').reason).toContain('the exact reason was not recorded at the time');
     expect(by('SPIKE')).toMatchObject({ verdict: 'bought', laneLabel: 'P6', score: null });
     expect(by('LATE')).toMatchObject({ verdict: 'turned_away', strategy: 'p6' });
     expect(by('LATE').reason).toContain('entry window is 150 seconds');

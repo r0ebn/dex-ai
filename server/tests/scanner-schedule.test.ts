@@ -97,6 +97,7 @@ describe('paper trading control API', () => {
     );
     const res = await request(app(db)).get('/api/scanner/state').expect(200);
     expect(res.body.nextScanAt).toBe(next);
-    expect(res.body.scanIntervalSeconds).toBe(3600);
+    // A fresh install scans every 5 minutes; hourly read as a dead engine.
+    expect(res.body.scanIntervalSeconds).toBe(300);
   });
 });

@@ -191,7 +191,7 @@ if (liveBoot.halted) {
   void telegram.notify(
     'startup',
     `Trader online — ${mode} mode, ${state} · live trading ${settings.live_trading_enabled ? 'ON' : 'OFF'}` +
-      ` · scan every ${Number(settings.scan_interval_seconds ?? 180)}s` +
+      ` · scan every ${Number(settings.scan_interval_seconds ?? 300)}s` +
       `${reconciliation.warnings.length > 0 ? ` · ${reconciliation.warnings.length} reconciliation warning(s)` : ''}`,
   );
 }

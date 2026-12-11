@@ -4,6 +4,7 @@ import { displayPaperSessionId, equityState, loadPortfolioForSession, round2 } f
 import { readJobState, isScanning } from '../scanner/scanner.js';
 import { rpcCooldowns } from '../market-data/rpc.js';
 import { medianOfFinite } from '../lib/stats.js';
+import { API_VERSION } from '../version.js';
 
 export interface TokenRow {
   mint: string;
@@ -416,7 +417,7 @@ export function statusPayload(db: Db) {
   const job = readJobState(db);
   const lastScanAt = (job?.lastScanAt as string | undefined) ?? null;
   const ageSeconds = lastScanAt ? Math.round((Date.now() - Date.parse(lastScanAt)) / 1000) : null;
-  const staleAfter = Number(settings.scan_interval_seconds ?? 180) * 3;
+  const staleAfter = Number(settings.scan_interval_seconds ?? 300) * 3;
   const paused = settings.system_paused === true;
 
   let scanner: 'idle' | 'scanning' | 'ok' | 'degraded' | 'stale' = 'idle';
@@ -441,17 +442,17 @@ export function statusPayload(db: Db) {
     execution: paused ? 'paused' : 'paper',
     lastScanAt,
     scanAgeSeconds: ageSeconds,
-    scanIntervalSeconds: Number(settings.scan_interval_seconds ?? 180),
+    scanIntervalSeconds: Number(settings.scan_interval_seconds ?? 300),
     job,
     uptimeSeconds: Math.round(process.uptime()),
-    version: '0.1.0',
+    version: API_VERSION,
     phase: 5,
     rpcCooldowns: rpcCooldowns(),
     dataCoverage: gaps?.coverage ?? null,
     notes: [
       'Phase 3: Jupiter execution path (quote → sign → send → confirm → verify → reconcile) with an isolated signer.',
       'Release build — verified backups and deployment docs.',
-      'Live trading starts only from the dashboard ticket, one real-money confirmation and the wallet password; it has not yet been proven with real money (docs/LIVE-TEST.md).',
+      'DEX AI 2.0: a PAPER|LIVE switch on the session ticket. Paper is the default; live trading starts only from that ticket, one real-money confirmation and the wallet password, and nothing trades real SOL without a running live session. It has not yet been proven with real money (docs/LIVE-TEST.md).',
     ],
   };
 }

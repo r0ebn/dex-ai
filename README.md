@@ -69,6 +69,18 @@ The philosophy is *filter first, trade rarely*:
 - Exits are managed (take profit, stop loss, trailing, liquidity, momentum,
   time), pauses never trap capital, and the ledger is one SQLite file on your
   disk that you can inspect, back up and restore.
+- A fresh install scans **every 5 minutes** by default (an existing database
+  keeps whatever interval its owner chose), and the Brain says plainly how
+  many discovered coins had no fresh price to judge, and why.
+- When an approved buy still does not become a position, the **exact refusal
+  is recorded** — price impact and its limit, cash free, slots open, the
+  failed capital check — so "buy, but no position" is never a mystery.
+- Starting a session is **one screen**: the ticket's summary and start bar
+  stick in view while you fold open only what you want to change, and the
+  three brakes (hard loss, trailing, target) read as one bar.
+- **Trade History lives on the Positions page**, under the open positions:
+  the whole finished book, newest first, with each coin's logo, lane,
+  hunter, entry, exit, result and the reason it ended.
 
 The dashboard is **Azure Daydream**, day and night, with the Hunter Core at
 its heart. Home, Brain, Positions, Journal, Wallet, Settings — plain words,
@@ -128,6 +140,10 @@ record) when absent. Everything is commented in [`.env.example`](.env.example).
 | `SOLANA_TRACKER_API_KEY` | A second risk opinion on candidates that already pass. | Guard gracefully off. |
 | `MONID_API_KEY` | X-narrative note, recorded only, daily budget. | Layer gracefully off. |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USER_IDS` | Your own bot: notifications and commands, allow-listed to your numeric id. | No bot; the dashboard is complete without it. |
+
+If `SOLANA_RPC_URL` is missing, the dashboard itself shows a card that says
+so, explains which hunters it ties up and why, and walks you through getting
+a free key — no hunting through docs to find out why nothing buys.
 
 Never share a key, and never commit your `.env`. Nobody from this project
 will ever ask for one.

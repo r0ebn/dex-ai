@@ -4,6 +4,7 @@ import { displayPaperSessionId, equityState, loadPortfolioForSession, performanc
 import { paperSettings } from '../execution/paper.js';
 import { EXIT_LABELS, type ExitReason, trailingStopPrice } from '../positions/lifecycle.js';
 import type { PositionRow } from '../positions/types.js';
+import { dexscreenerUrl, logoUrl } from './sahabat.js';
 
 const round4 = (v: number): number => Math.round(v * 10_000) / 10_000;
 
@@ -12,6 +13,17 @@ export function positionPayload(db: Db, pos: PositionRow) {
   const marketValue = round2(pos.qty_remaining * price);
   const unrealized = round2(marketValue - pos.cost_basis_usd);
   const ageMinutes = Math.round((Date.now() - new Date(pos.opened_at).getTime()) / 60_000);
+  // Logo and pair page from rows the scanner already stored — same joins the
+  // sahabat payloads use, so the whole trade book (not just the journal's
+  // newest thirty) can wear its coin's face and lane chip.
+  const coin = db
+    .prepare(
+      `SELECT t.image_url AS image_url, tp.url AS pair_url
+         FROM (SELECT ? AS mint, ? AS pair_address) k
+         LEFT JOIN tokens t ON t.mint = k.mint
+         LEFT JOIN token_pairs tp ON tp.pair_address = k.pair_address`,
+    )
+    .get(pos.token_mint, pos.pair_address) as { image_url: string | null; pair_url: string | null } | undefined;
   return {
     id: pos.id,
     mint: pos.token_mint,
@@ -46,6 +58,9 @@ export function positionPayload(db: Db, pos: PositionRow) {
     entryLiquidityUsd: pos.entry_liquidity_usd,
     quoteSource: pos.quote_source,
     decisionId: pos.decision_id,
+    lane: pos.lane ?? null,
+    imageUrl: logoUrl(coin?.image_url),
+    pairUrl: dexscreenerUrl({ mint: pos.token_mint, pairAddress: pos.pair_address, storedUrl: coin?.pair_url }),
   };
 }
 

@@ -28,9 +28,9 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 
 export type PaperRunState = 'running' | 'stopped';
 
-/** The intervals the scheduler accepts. 3600 s is the default, 14400 s the 4-hour option. */
+/** The intervals the scheduler accepts. 300 s is the fresh-install default, 14400 s the 4-hour option. */
 export const SUPPORTED_SCAN_INTERVALS = [300, 600, 1800, 3600, 14_400] as const;
-export const DEFAULT_SCAN_INTERVAL_SECONDS = 3600;
+export const DEFAULT_SCAN_INTERVAL_SECONDS = 300;
 
 export interface PaperSessionRow {
   id: string;

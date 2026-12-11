@@ -24,6 +24,8 @@ import { P6_MAX_HOLD_MINUTES, SCORE_MAX_HOLD_MINUTES } from '../positions/lifecy
 import { tradingBlock } from '../safety/breakers.js';
 import { dayStartIso, monthStartIso, usageSince } from '../intelligence/guard-common.js';
 import { configuredTimeZone, localDayStart } from '../lib/timezone.js';
+import { ownSolanaRpcConfigured } from '../config/env.js';
+import { fillBlockPhrase, legacyFillBlocks, parseFillBlock, type FillBlock } from '../execution/fill-block.js';
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
@@ -59,7 +61,7 @@ interface PositionLite {
   lane: string | null; signals_json: string | null; opened_at: string; closed_at: string | null;
   entry_price: number; entry_amount_usd: number; qty_remaining: number; cost_basis_usd: number;
   take_profit_pct: number; stop_loss_pct: number; trailing_stop_pct: number;
-  last_price: number | null; realized_pnl_usd: number; exit_reason: string | null; session_id: string | null;
+  last_price: number | null; high_water_price: number | null; realized_pnl_usd: number; exit_reason: string | null; session_id: string | null;
   image_url: string | null; pair_address: string; pair_url: string | null;
 }
 
@@ -165,6 +167,9 @@ export function sahabatHome(db: Db, now = new Date()) {
         ? Math.round(((p.last_price - p.entry_price) / p.entry_price) * 10_000) / 100
         : null,
       openedAt: p.opened_at,
+      // The peak the trailing stop actually trails, for the TP/SL bar.
+      entryPrice: p.entry_price,
+      highWaterPrice: p.high_water_price,
       takeProfitPct: p.take_profit_pct,
       stopLossPct: p.stop_loss_pct,
       trailingPct: p.trailing_stop_pct,
@@ -209,6 +214,8 @@ export function sahabatHome(db: Db, now = new Date()) {
     updatedAt: now.toISOString(),
     running: running || liveRunning,
     liveRunning,
+    // Boolean only, by contract: the RPC URL carries a key and never ships.
+    rpcConfigured: ownSolanaRpcConfigured(),
     paused,
     sentence,
     idleReason,
@@ -311,6 +318,7 @@ interface DecisionRow {
   action: string; status: string; token_score: number | null; strategy_key: string | null;
   lane: string | null; signals_json: string | null; market_json: string | null;
   reasoning: string; has_position: number; image_url: string | null; pair_address: string | null; pair_url: string | null;
+  fill_block_json: string | null;
 }
 
 const parseJson = (raw: string | null): Record<string, unknown> => {
@@ -362,16 +370,20 @@ function decisionVerdict(row: DecisionRow): BrainVerdict {
   return 'watching';
 }
 
-function decisionReason(row: DecisionRow, signals: Record<string, unknown>, market: Record<string, unknown>, verdict: BrainVerdict): string {
+function decisionReason(row: DecisionRow, signals: Record<string, unknown>, market: Record<string, unknown>, verdict: BrainVerdict, block: FillBlock | null): string {
   const story = asStr(signals.story);
-  if ((verdict === 'bought' || verdict === 'through') && story) {
-    return verdict === 'through'
-      ? oneSentence(`${story.replace(/\.$/, '')} — it cleared every gate, but no position was opened from it (cash, slots, a technical guard, or the fill itself can still say no)`)
-      : oneSentence(story);
-  }
   if (verdict === 'through') {
-    return 'It cleared every gate, but no position was opened from it (cash, slots, a technical guard, or the fill itself can still say no).';
+    // The exact refusal, with its numbers — or the honest admission that
+    // this row never recorded one. Never the old list of possibilities.
+    const exact = block
+      ? `it cleared every gate, but ${fillBlockPhrase(block)}`
+      : 'it cleared every gate, but no position was opened and the exact reason was not recorded at the time';
+    const withStory = story ? `${story.replace(/\.$/, '')} — ${exact}` : null;
+    // The refusal is the point of the sentence: a long story steps aside
+    // rather than letting the 280-character tidy-up cut the numbers off.
+    return oneSentence(withStory && withStory.length <= 280 ? withStory : exact);
   }
+  if (verdict === 'bought' && story) return oneSentence(story);
   // The 2.0 lane/guard refusal already carries a plain-English reason.
   if (asStr(signals.refusal)) return oneSentence(row.reasoning.replace(/^Gate 2\.0 rejected it:\s*/i, ''));
   if (row.reasoning.startsWith('Chart gate')) {
@@ -391,11 +403,12 @@ function decisionReason(row: DecisionRow, signals: Record<string, unknown>, mark
   return oneSentence(row.reasoning.split('. ')[0] ?? row.reasoning);
 }
 
-function brainItem(row: DecisionRow) {
+function brainItem(row: DecisionRow, legacy: Map<number, FillBlock> = new Map()) {
   const signals = parseJson(row.signals_json);
   const market = parseJson(row.market_json);
   const behaviour = asRecord(market.behaviour);
   const verdict = decisionVerdict(row);
+  const block = verdict === 'through' ? (parseFillBlock(row.fill_block_json) ?? legacy.get(row.id) ?? null) : null;
   const rug = asRecord(signals.rugcheck);
   const tracker = asRecord(signals.solanaTracker);
   const narrative = asRecord(signals.narrative);
@@ -413,7 +426,8 @@ function brainItem(row: DecisionRow) {
     lane: row.lane,
     laneLabel: laneLabel(row.lane),
     verdict,
-    reason: decisionReason(row, signals, market, verdict),
+    reason: decisionReason(row, signals, market, verdict, block),
+    fillBlock: block,
     pressureScore: asNum(signals.pressureScore) ?? asNum(behaviour.pressureScore),
     buyRatioH1: asNum(asRecord(signals.buyRatios).h1) ?? asNum(asRecord(behaviour.buyRatios).h1),
     liquidityUsd: asNum(market.liquidityUsd) ?? asNum(signals.liquidityUsd),
@@ -488,14 +502,21 @@ export function sahabatBrain(db: Db, now = new Date()) {
 
   // --- The living stream ----------------------------------------------------
   const decisionSelect = `SELECT d.id, d.created_at, d.token_mint, d.pair_address, d.symbol, d.action, d.status,
-      d.token_score, d.strategy_key, d.lane, d.signals_json, d.market_json, d.reasoning,
+      d.token_score, d.strategy_key, d.lane, d.signals_json, d.market_json, d.reasoning, d.fill_block_json,
       t.image_url AS image_url, tp.url AS pair_url,
       EXISTS (SELECT 1 FROM positions p WHERE p.decision_id = d.id AND p.mode IN ('paper','live')) AS has_position
     FROM ai_decisions d LEFT JOIN tokens t ON t.mint = d.token_mint
     LEFT JOIN token_pairs tp ON tp.pair_address = d.pair_address`;
-  const recent = (db
+  // Pre-016 rows: the exact refusal may still sit on their blocked orders
+  // row. One batched read for the rows that need it, never per item.
+  const items = (rows: DecisionRow[]) => {
+    const need = rows.filter((r) => decisionVerdict(r) === 'through' && !parseFillBlock(r.fill_block_json));
+    const legacy = legacyFillBlocks(db, need);
+    return rows.map((r) => brainItem(r, legacy));
+  };
+  const recent = items(db
     .prepare(`${decisionSelect} ORDER BY d.created_at DESC, d.id DESC LIMIT 48`)
-    .all() as DecisionRow[]).map(brainItem);
+    .all() as DecisionRow[]);
   const p6Refusals = (db
     .prepare(
       `SELECT s.id, s.created_at, s.token_mint, s.pair_address, s.symbol, s.reason, s.signals_json,
@@ -521,6 +542,7 @@ export function sahabatBrain(db: Db, now = new Date()) {
         laneLabel: null,
         verdict: 'turned_away',
         reason: oneSentence(asStr(signals.reason) ?? 'The P6 entry rules said no.'),
+        fillBlock: null,
         pressureScore: asNum(signals.pressureScore),
         buyRatioH1: asNum(asRecord(signals.buyRatios).h1),
         liquidityUsd: asNum(signals.liquidityUsd),
@@ -548,7 +570,7 @@ export function sahabatBrain(db: Db, now = new Date()) {
        )
        SELECT latest.id, latest.created_at, latest.token_mint, latest.pair_address, latest.symbol, latest.action,
               latest.status, latest.token_score, latest.strategy_key, latest.lane,
-              latest.signals_json, latest.market_json, latest.reasoning,
+              latest.signals_json, latest.market_json, latest.reasoning, latest.fill_block_json,
               t.image_url AS image_url, tp.url AS pair_url,
               EXISTS (SELECT 1 FROM positions p WHERE p.decision_id = latest.id AND p.mode IN ('paper','live')) AS has_position
          FROM latest LEFT JOIN tokens t ON t.mint = latest.token_mint
@@ -560,7 +582,7 @@ export function sahabatBrain(db: Db, now = new Date()) {
     .all(...(since ? [since] : [])) as DecisionRow[];
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
   const watched = watchlistQuery(dayAgo);
-  const watchlist = (watched.length ? watched : watchlistQuery(null)).map(brainItem);
+  const watchlist = items(watched.length ? watched : watchlistQuery(null));
 
   // --- Scan rhythm ----------------------------------------------------------
   const jobRow = (key: string) =>
@@ -577,6 +599,18 @@ export function sahabatBrain(db: Db, now = new Date()) {
        )`,
     )
     .get() as { at: string | null };
+  const unpricedRaw = asRecord(scan.unpriced);
+  const unpriced = asNum(unpricedRaw.noPair) === null && asNum(unpricedRaw.unusable) === null
+    ? null
+    : { noPair: asNum(unpricedRaw.noPair) ?? 0, unusable: asNum(unpricedRaw.unusable) ?? 0 };
+  const unpricedTotal = unpriced ? unpriced.noPair + unpriced.unusable : 0;
+  const pricedNote = !unpriced || unpricedTotal === 0
+    ? null
+    : `${unpricedTotal} discovered coin${unpricedTotal === 1 ? '' : 's'} had no fresh price to judge: ` +
+      [
+        unpriced.noPair ? `${unpriced.noPair} came back with no Solana pair at all` : null,
+        unpriced.unusable ? `${unpriced.unusable} had a pair without a usable price or liquidity` : null,
+      ].filter(Boolean).join(', ') + '.';
   const shadowToday = (db
     .prepare(`SELECT COUNT(*) AS n FROM shadow_candidates WHERE created_at >= ?`)
     .get(dayStart) as { n: number }).n;
@@ -584,6 +618,7 @@ export function sahabatBrain(db: Db, now = new Date()) {
   return {
     updatedAt: now.toISOString(),
     running: home.running,
+    rpcConfigured: home.rpcConfigured,
     paused: home.paused,
     idleReason: home.idleReason,
     season: { label: season.label, solChangeH24: season.solChangeH24, caution: season.caution, checkedAt: season.checkedAt },
@@ -592,10 +627,12 @@ export function sahabatBrain(db: Db, now = new Date()) {
     scan: {
       lastScanAt: asStr(scan.lastScanAt),
       nextScanAt: asStr(scheduler.nextScanAt),
-      intervalSeconds: Number(settings.scan_interval_seconds ?? 3600),
+      intervalSeconds: Number(settings.scan_interval_seconds ?? 300),
       status: asStr(scan.status),
       discovered: asNum(scan.discovered),
       priced: asNum(scan.priced),
+      unpriced,
+      pricedNote,
       scored: asNum(scan.scored),
       decisions: {
         buy: asNum(scanDecisions.buy) ?? 0,

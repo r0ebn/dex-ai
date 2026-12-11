@@ -149,7 +149,7 @@ export interface Freshness {
  * no basis for a price, so the scanner must not open risk. Missing data counts as stale.
  */
 export function freshness(db: Db, settings: Record<string, unknown>, nowMs = Date.now()): Freshness {
-  const interval = Math.max(30, Number(settings.scan_interval_seconds ?? 180));
+  const interval = Math.max(30, Number(settings.scan_interval_seconds ?? 300));
   const staleAfterSeconds = Math.max(interval * 3, 600);
   const stateRow = db.prepare(`SELECT value_json FROM job_state WHERE key = 'scanner'`).get() as
     | { value_json: string }

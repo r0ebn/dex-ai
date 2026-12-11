@@ -36,15 +36,26 @@
   .sb-dot--live, .sb-page { animation: none; }
 }
 
-/* ---------- Teks & kartu ---------- */
-.sb-greet { font-size: var(--fs-md); font-weight: 800; color: var(--accent); letter-spacing: 0.04em; text-transform: uppercase; margin: 0; }
+/* ---------- Teks & kartu ----------
+   The type scale, brought down to a speaking voice (night-mode
+   screenshots, 11 Dec 2026: the page sentences shouted). One hierarchy on
+   every page, day and night: eyebrow 12.5 · page sentence 20-27, never a
+   billboard · section heading 18 · body 14 · small 12.5. The numbers that
+   matter keep their presence a step above the prose — capital 36-52,
+   hunter result 25, position PnL 27, brain state 20 — prominent because
+   everything around them is calm, not because they are enormous. The
+   sentence measure widened with the smaller size (34em), so a long Brain
+   sentence is two roomy lines instead of four tall ones, at a medium
+   window too: 2.6vw is about 23px at 900px, 20px on a phone. */
+.sb-greet { font-size: var(--fs-sm); font-weight: 800; color: var(--accent); letter-spacing: 0.07em; text-transform: uppercase; margin: 0; }
 .sb-sentence {
-  font-size: clamp(24px, 4.4vw, 38px); line-height: 1.25; font-weight: 800; color: var(--heading);
-  margin: 6px 0 0; max-width: 22em; text-wrap: balance;
+  font-size: clamp(20px, 2.6vw, 27px); line-height: 1.38; font-weight: 700; color: var(--heading);
+  letter-spacing: -0.01em;
+  margin: 8px 0 0; max-width: 34em; text-wrap: balance;
   text-shadow: var(--sentence-shadow, none);
 }
-.sb-h { font-size: var(--fs-xl); font-weight: 800; color: var(--heading); margin: 0; }
-.sb-sub { color: var(--muted); margin: 4px 0 0; font-size: var(--fs-md); line-height: 1.55; }
+.sb-h { font-size: 18px; font-weight: 800; color: var(--heading); margin: 0; line-height: 1.35; }
+.sb-sub { color: var(--muted); margin: 5px 0 0; font-size: var(--fs-md); line-height: 1.6; max-width: 74ch; }
 .sb-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
   padding: clamp(18px, 3vw, 28px); box-shadow: var(--shadow-2); backdrop-filter: blur(10px);
@@ -55,7 +66,7 @@
 
 .sb-equity { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-4) var(--sp-6); }
 .sb-equity-num {
-  font-size: clamp(46px, 9vw, 76px); font-weight: 800; line-height: 1; color: var(--heading);
+  font-size: clamp(36px, 6vw, 52px); font-weight: 800; line-height: 1.05; color: var(--heading);
   font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
   text-shadow: 0 0 34px var(--page-halo);
 }
@@ -82,7 +93,7 @@
    same hunter wears the same colour on every page. */
 .sb-hunter--off { opacity: 0.62; }
 .sb-hunter h3 { margin: 0; font-size: var(--fs-lg); color: var(--heading); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sb-hunter .sb-big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 10px 0 2px; }
+.sb-hunter .sb-big { font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 10px 0 2px; }
 .sb-chip {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: var(--r-pill);
   font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
@@ -96,9 +107,9 @@
 /* ---------- Posisi bercerita ---------- */
 .sb-positions { display: grid; gap: var(--sp-4); }
 .sb-pos-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
-.sb-pos-symbol { font-size: 22px; font-weight: 800; color: var(--heading); }
+.sb-pos-symbol { font-size: 20px; font-weight: 800; color: var(--heading); line-height: 1.25; }
 .sb-pos-pnl { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
-.sb-pos-pnl b { font-size: 22px; }
+.sb-pos-pnl b { font-size: 27px; line-height: 1.1; letter-spacing: -0.01em; }
 .sb-pos-pnl span { display: block; font-size: var(--fs-sm); color: var(--muted); }
 .sb-story { color: var(--text); line-height: 1.65; margin: 10px 0 0; font-size: var(--fs-md); }
 .sb-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; font-size: var(--fs-sm); color: var(--muted); }
@@ -117,7 +128,7 @@
 
 .sb-empty { text-align: center; padding: clamp(28px, 6vw, 52px) 24px; }
 /* The face on an empty card is the Hunter Core, at the end of this file. */
-.sb-empty h2 { color: var(--heading); margin: 14px 0 6px; font-size: var(--fs-xl); }
+.sb-empty h2 { color: var(--heading); margin: 14px 0 6px; font-size: 18px; }
 .sb-empty p { color: var(--muted); max-width: 34em; margin: 0 auto; line-height: 1.65; }
 
 /* ---------- Tombol & borang ---------- */
@@ -153,10 +164,7 @@
 .sb-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; line-height: 1.5; color: var(--text); }
 .sb-check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; margin-top: 1px; }
 
-.sb-ticket-hunter { border: 1px solid var(--line); border-radius: var(--r-md); padding: 18px; display: grid; gap: var(--sp-4); background: var(--surface-2); }
-.sb-ticket-hunter--off { opacity: 0.55; }
-.sb-ticket-hunter .sb-grid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
-.sb-ticket-hunter .sb-input { font-size: var(--fs-md); padding: 8px 12px; }
+/* The session ticket's own styles live at the end of this file (the one-screen ticket). */
 
 /* ---------- Tabel cerita (Catatan) ---------- */
 .sb-rows { display: grid; }
@@ -196,7 +204,7 @@
 /* ---------- Brain ---------- */
 .sb-brain-state { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4); }
 .sb-brain-state .sb-card { padding: 20px 22px; }
-.sb-state-big { font-size: 24px; font-weight: 800; color: var(--heading); line-height: 1.2; margin-top: 6px; }
+.sb-state-big { font-size: 20px; font-weight: 800; color: var(--heading); line-height: 1.2; margin-top: 6px; }
 .sb-brain-state .sb-sub { font-size: var(--fs-sm); }
 .sb-watch-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
@@ -216,7 +224,7 @@
 .sb-funnel-step[data-stage='bought'] { --bar: var(--up); }
 .sb-funnel-step[data-stage='bought'] .sb-bar i { background: var(--up); }
 .sb-step-num { text-align: right; font-variant-numeric: tabular-nums; }
-.sb-step-num b { font-size: 22px; color: var(--heading); }
+.sb-step-num b { font-size: 19px; color: var(--heading); }
 .sb-step-num small { display: block; color: var(--faint); font-size: var(--fs-xs); font-weight: 700; }
 .sb-funnel-hunters { display: grid; gap: 0; margin-top: 6px; }
 
@@ -246,7 +254,7 @@
 .sb-thought[data-verdict='watching'] { box-shadow: inset 4px 0 0 var(--warn), var(--shadow-1); }
 .sb-thought-body { flex: 1 1 auto; min-width: 0; }
 .sb-thought-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-.sb-thought-symbol { font-size: 18px; font-weight: 800; color: var(--heading); overflow-wrap: anywhere; }
+.sb-thought-symbol { font-size: 17px; font-weight: 800; color: var(--heading); overflow-wrap: anywhere; }
 .sb-thought-when { margin-left: auto; font-size: var(--fs-xs); font-weight: 700; color: var(--faint); white-space: nowrap; }
 .sb-thought .sb-story { margin-top: 6px; }
 .sb-thought .sb-facts { margin-top: 9px; gap: 6px 18px; }
@@ -706,3 +714,419 @@
 .sb-token-link-arrow { font-size: 0.78em; opacity: 0.65; }
 .sb-shell--live .sb-token-link:hover { color: var(--live); border-bottom-color: var(--live); }
 @media (prefers-reduced-motion: reduce) { .sb-trading-switch button { transition: none; } }
+
+/* ---------- One free key, the brake journey, a cooler holding (11 Dec 2026) ----------
+   night screenshots: two hunters tied by a missing RPC key nobody had
+   mentioned, brakes that were only numbers in a row, and a holding card that
+   should feel alive. Same Azure Daydream tokens in both lights; every colour
+   below is a token or a mix of one, so day and night stay one design. */
+
+/* --- The RPC onboarding card: warm, never an alarm --- */
+.sb-rpc {
+  background: radial-gradient(460px 200px at 100% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 72%), var(--surface);
+  border-color: var(--accent-line);
+}
+.sb-rpc-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-start; justify-content: space-between; }
+.sb-rpc-close { flex: none; }
+.sb-rpc-steps { margin: 16px 0 0; padding-left: 22px; display: grid; gap: 12px; line-height: 1.65; color: var(--text); max-width: 74ch; }
+.sb-rpc-steps li::marker { color: var(--accent); font-weight: 800; }
+.sb-rpc-steps a { color: var(--accent); font-weight: 800; }
+.sb-rpc code { font-family: var(--font-mono); font-size: 0.92em; background: var(--surface-3); padding: 1px 6px; border-radius: 6px; }
+.sb-rpc-code {
+  display: block; margin-top: 8px; padding: 12px 14px; border-radius: var(--r-sm);
+  background: var(--bg-sunken); border: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.7; overflow-x: auto; white-space: nowrap; color: var(--heading);
+}
+.sb-rpc-code span { display: block; color: var(--muted); }
+
+/* The ticket arithmetic moved into the one-screen ticket at the end of this file. */
+
+/* A word the engine uses, explained where it stands. */
+.sb-term { border-bottom: 1.5px dotted var(--accent-line); cursor: help; }
+
+/* --- The brake journey: loss brake, entry, peak, trail, target, live price ---
+   Percent from entry, markers placed by components/BrakeBar.tsx under the
+   lifecycle's own rules. The legend carries the words, so markers that sit
+   close together can never collide into unreadable labels, at any width. */
+.sb-brakes { --rail-top: 30px; margin-top: 14px; display: grid; gap: 8px; }
+.sb-brakes--preview {
+  --rail-top: 12px; margin-top: 0; padding: 16px 18px 13px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.sb-brakes-stage { position: relative; height: 48px; }
+.sb-brakes--preview .sb-brakes-stage { height: 30px; }
+.sb-brakes-rail, .sb-brakes-zone, .sb-brakes-travelled {
+  position: absolute; top: var(--rail-top); height: 10px; border-radius: var(--r-pill);
+}
+.sb-brakes-rail { left: 0; right: 0; background: var(--surface-3); border: 1px solid var(--line); box-sizing: border-box; }
+.sb-brakes-zone { transition: left 500ms var(--ease-out), width 500ms var(--ease-out); }
+.sb-brakes-zone--loss { background: linear-gradient(90deg, color-mix(in srgb, var(--down) 38%, transparent), var(--down-soft)); }
+.sb-brakes-zone--profit { background: linear-gradient(90deg, var(--up-soft), color-mix(in srgb, var(--up) 38%, transparent)); }
+.sb-brakes-travelled { transition: left 700ms var(--ease-out), width 700ms var(--ease-out); }
+.sb-brakes-travelled--up {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--up) 65%, transparent), var(--up));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--up) 55%, transparent);
+}
+.sb-brakes-travelled--down {
+  background: linear-gradient(90deg, var(--down), color-mix(in srgb, var(--down) 65%, transparent));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--down) 55%, transparent);
+}
+.sb-brake-tick {
+  position: absolute; z-index: 2; top: calc(var(--rail-top) - 5px); width: 3px; height: 20px;
+  border-radius: var(--r-pill); transform: translateX(-50%);
+  transition: left 500ms var(--ease-out);
+}
+.sb-brake-tick--sl { background: var(--down); box-shadow: 0 0 8px color-mix(in srgb, var(--down) 60%, transparent); }
+.sb-brake-tick--tp { background: var(--up); box-shadow: 0 0 8px color-mix(in srgb, var(--up) 60%, transparent); }
+.sb-brake-tick--entry { background: var(--heading); height: 22px; top: calc(var(--rail-top) - 6px); }
+.sb-brake-tick--trail { background: var(--accent); width: 4px; box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent); }
+.sb-brake-tick--arms {
+  width: 0; border-left: 2px dashed var(--warn); border-radius: 0; background: transparent;
+}
+.sb-brake-tick--peak {
+  width: 11px; height: 11px; top: calc(var(--rail-top) - 1px); border-radius: 3px;
+  background: var(--warn); border: 2px solid var(--surface); box-sizing: border-box;
+  transform: translateX(-50%) rotate(45deg);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--warn) 65%, transparent);
+}
+.sb-brakes-price {
+  position: absolute; z-index: 3; top: calc(var(--rail-top) - 4px); width: 18px; height: 18px;
+  border-radius: 50%; transform: translateX(-50%); background: var(--muted);
+  border: 3px solid var(--surface); box-sizing: border-box;
+  box-shadow: 0 2px 8px rgba(31, 55, 80, 0.3);
+  transition: left 700ms var(--ease-out);
+}
+.sb-brakes-price--up { background: var(--up); box-shadow: 0 0 0 4px var(--up-soft), 0 2px 10px color-mix(in srgb, var(--up) 60%, transparent); }
+.sb-brakes-price--down { background: var(--down); box-shadow: 0 0 0 4px var(--down-soft), 0 2px 10px color-mix(in srgb, var(--down) 60%, transparent); }
+.sb-brakes-now {
+  position: absolute; z-index: 3; top: 0; transform: translateX(-50%); white-space: nowrap;
+  padding: 2px 10px; border-radius: var(--r-pill); background: var(--surface);
+  border: 1px solid var(--border-strong); color: var(--muted);
+  font-size: var(--fs-sm); font-weight: 800; font-variant-numeric: tabular-nums;
+  transition: left 700ms var(--ease-out);
+}
+.sb-brakes-now--up { color: var(--up); border-color: var(--up); }
+.sb-brakes-now--down { color: var(--down); border-color: var(--down); }
+.sb-brakes-legend {
+  display: flex; flex-wrap: wrap; gap: 5px 18px;
+  font-size: var(--fs-sm); color: var(--muted); line-height: 1.55; font-variant-numeric: tabular-nums;
+}
+.sb-brakes-legend b { color: var(--text); }
+.sb-brake-key { display: inline-flex; align-items: center; gap: 7px; }
+.sb-brake-dot { width: 9px; height: 9px; flex: none; border-radius: 3px; background: var(--muted); }
+.sb-brake-dot--sl { background: var(--down); }
+.sb-brake-dot--tp { background: var(--up); }
+.sb-brake-dot--entry { background: var(--heading); width: 3px; height: 12px; border-radius: var(--r-pill); }
+.sb-brake-dot--trail { background: var(--accent); }
+.sb-brake-dot--peak { background: var(--warn); transform: rotate(45deg); }
+.sb-brake-dot--arms { background: transparent; border-left: 2px dashed var(--warn); width: 0; height: 12px; border-radius: 0; }
+.sb-brakes-caption { margin: 2px 0 0; max-width: 74ch; }
+
+/* --- A holding you can feel: hunter weather, a big face, one heartbeat --- */
+.sb-position { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--hunter, var(--accent)) 62%, transparent), var(--shadow-1); }
+.sb-position:not(.sb-position--elite) {
+  background: radial-gradient(380px 170px at 0% 0%, color-mix(in srgb, var(--hunter, var(--accent)) 10%, transparent), transparent 72%), var(--surface);
+}
+@media (hover: hover) {
+  .sb-position:hover { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--hunter, var(--accent)) 62%, transparent), var(--shadow-2); }
+}
+.sb-coin--hero {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px color-mix(in srgb, var(--hunter, var(--accent)) 55%, transparent),
+    0 6px 18px rgba(31, 55, 80, 0.2);
+}
+.sb-pos-pnl .sb-up { text-shadow: 0 0 18px color-mix(in srgb, var(--up) 40%, transparent); }
+.sb-pos-pnl .sb-down { text-shadow: 0 0 18px color-mix(in srgb, var(--down) 35%, transparent); }
+/* Only a payload whose price really changed earns this, once, in the
+   direction it moved (components/PositionCard.tsx). */
+.sb-position--tick-up { animation: sb-tick-up 1.1s var(--ease-out); }
+.sb-position--tick-down { animation: sb-tick-down 1.1s var(--ease-out); }
+.sb-position--tick-up .sb-pos-pnl b, .sb-position--tick-down .sb-pos-pnl b {
+  display: inline-block; animation: sb-pnl-pop 700ms var(--ease-out);
+}
+@keyframes sb-tick-up {
+  0% { box-shadow: inset 4px 0 0 var(--up), 0 0 0 3px color-mix(in srgb, var(--up) 45%, transparent), var(--shadow-1); }
+  100% { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--hunter, var(--accent)) 62%, transparent), 0 0 0 0 transparent, var(--shadow-1); }
+}
+@keyframes sb-tick-down {
+  0% { box-shadow: inset 4px 0 0 var(--down), 0 0 0 3px color-mix(in srgb, var(--down) 42%, transparent), var(--shadow-1); }
+  100% { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--hunter, var(--accent)) 62%, transparent), 0 0 0 0 transparent, var(--shadow-1); }
+}
+@keyframes sb-pnl-pop { 0% { transform: scale(1); } 35% { transform: scale(1.09); } 100% { transform: scale(1); } }
+
+@media (max-width: 620px) {
+  .sb-brakes--preview { padding: 14px 14px 11px; }
+  .sb-brakes-legend { gap: 5px 13px; }
+  .sb-rpc-code { font-size: 11.5px; }
+}
+
+/* Stillness on request: the bar still reads, it just arrives without travelling. */
+@media (prefers-reduced-motion: reduce) {
+  .sb-brakes-zone, .sb-brakes-travelled, .sb-brake-tick, .sb-brakes-price, .sb-brakes-now { transition: none; }
+  .sb-position--tick-up, .sb-position--tick-down,
+  .sb-position--tick-up .sb-pos-pnl b, .sb-position--tick-down .sb-pos-pnl b { animation: none; }
+}
+
+/* ---------- The one-screen ticket (11 Dec 2026) ----------
+   "The ticket is a bit of a mess, people have to scroll down first just to
+   start a trade — in live too." It was: five fields and a brake bar per
+   hunter, four engine settings, all of it open at once at the very bottom
+   of the home page. Now the ticket leads the page whenever nothing is
+   running, and its whole first screen is the decision itself — the money
+   and its arithmetic on the left, three hunter switches wearing their own
+   colours and brakes on the right, and a start bar pinned to the bottom of
+   the screen for as long as the ticket is on it. Nothing was removed: each
+   hunter's five numbers and brake preview fold under its Tune, the engine
+   settings under Advanced, each fold summarising its own values so it never
+   has to be opened just to check. Open every fold at once and the start
+   button still travels with you; that is what sticky is for. The one panel
+   compactness may not touch is live's real-money confirmation, which takes
+   over the pinned bar in full. Same Azure tokens both lights, day and night. */
+
+.sb-tk { padding: clamp(18px, 2.6vw, 24px); }
+.sb-tk-head { display: flex; flex-wrap: wrap; gap: 6px 32px; align-items: end; }
+.sb-tk-head-note { flex: 1 1 360px; max-width: 58ch; margin: 0; line-height: 1.55; }
+.sb-tk-rpc {
+  margin: 14px 0 0; padding: 11px 16px; border-radius: var(--r-md);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  font-size: var(--fs-sm); line-height: 1.6; color: var(--text);
+}
+.sb-tk-rpc a { color: var(--accent); font-weight: 800; }
+
+.sb-tk-body { display: grid; grid-template-columns: 292px 1fr; gap: 18px; margin-top: 16px; align-items: start; }
+
+/* --- The money: one big number, and the arithmetic that keeps it honest --- */
+.sb-tk-money {
+  display: grid; gap: 14px; padding: 18px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.sb-tk-money--live { border-color: var(--live-line); background: color-mix(in srgb, var(--live-soft) 45%, var(--surface-2)); }
+.sb-tk-amount { position: relative; display: block; }
+.sb-tk-amount > span {
+  position: absolute; left: 15px; top: 50%; transform: translateY(-50%);
+  font-size: 20px; font-weight: 800; color: var(--faint); pointer-events: none;
+}
+.sb-tk-amount .sb-input {
+  font-size: 28px; font-weight: 800; letter-spacing: -0.01em;
+  padding: 10px 14px 10px 34px; border-radius: var(--r-md);
+}
+.sb-tk-amount--sol > span { left: auto; right: 16px; font-size: 14px; font-weight: 900; letter-spacing: 0.06em; }
+.sb-tk-amount--sol .sb-input { padding: 10px 58px 10px 16px; }
+.sb-tk-math {
+  margin: 0; padding-top: 14px; border-top: 1.5px dashed var(--line);
+  font-size: var(--fs-sm); line-height: 1.65; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sb-tk-math b { color: var(--heading); }
+
+/* --- Who hunts: a switch, a temperament, the brakes at a glance --- */
+.sb-tk-hunters { display: grid; gap: 10px; min-width: 0; }
+.sb-tk-hunter {
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--hunter, var(--accent)) 65%, transparent);
+  transition: border-color var(--dur-base), opacity var(--dur-base);
+}
+.sb-tk-hunter:hover { border-color: color-mix(in srgb, var(--hunter, var(--accent)) 45%, var(--line)); }
+.sb-tk-hunter--off { opacity: 0.66; box-shadow: inset 3px 0 0 var(--line); }
+.sb-tk-hunter--off:focus-within { opacity: 1; }
+.sb-tk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 11px 16px 11px 18px; }
+.sb-tk-pick { display: flex; align-items: center; gap: 13px; flex: 1 1 200px; min-width: 0; cursor: pointer; }
+.sb-tk-who { display: grid; min-width: 0; }
+.sb-tk-who b { font-size: 15px; color: var(--heading); line-height: 1.3; }
+.sb-tk-who small { font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; }
+
+/* A real checkbox wearing a switch: the hunter's colour when it hunts. */
+.sb-tk-switch {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0; cursor: pointer;
+  width: 47px; height: 27px; border-radius: var(--r-pill); position: relative;
+  background: var(--surface-3); border: 1.5px solid var(--border-strong);
+  transition: background var(--dur-base), border-color var(--dur-base);
+}
+.sb-tk-switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--surface);
+  box-shadow: 0 1px 4px rgba(10, 30, 50, 0.35), inset 0 0 0 1px var(--line);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.sb-tk-switch:checked { background: var(--hunter, var(--accent)); border-color: transparent; }
+.sb-tk-switch:checked::after { transform: translateX(20px); }
+.sb-tk-switch:focus-visible, .sb-tk-tune:focus-visible, .sb-tk-fold-head:focus-visible {
+  outline: 3px solid var(--accent-soft); outline-offset: 2px; border-color: var(--accent);
+}
+
+.sb-tk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-tk-chip {
+  font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums;
+  padding: 5px 11px; border-radius: var(--r-pill);
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+  white-space: nowrap;
+}
+.sb-tk-chip--brakes {
+  color: var(--hunter, var(--accent));
+  border-color: color-mix(in srgb, var(--hunter, var(--accent)) 50%, transparent);
+  background: color-mix(in srgb, var(--hunter, var(--accent)) 10%, var(--surface));
+}
+
+.sb-tk-tune {
+  display: inline-flex; align-items: center; gap: 5px; flex: none; cursor: pointer;
+  font: inherit; font-size: var(--fs-sm); font-weight: 800; color: var(--accent);
+  background: transparent; border: 1px solid var(--line); border-radius: var(--r-pill);
+  padding: 7px 13px; transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.sb-tk-tune:hover, .sb-tk-tune[aria-expanded='true'] { background: var(--accent-soft); border-color: var(--accent-line); }
+.sb-tk-chev { flex: none; transition: transform var(--dur-base) var(--ease-out); }
+.sb-tk-chev--open { transform: rotate(180deg); }
+
+/* --- The folds: everything that was always there, one tap away --- */
+.sb-tk-panel { display: grid; gap: 14px; padding: 4px 18px 18px; animation: sb-tk-open 260ms var(--ease-out) both; }
+.sb-tk-panel[hidden] { display: none; }
+@keyframes sb-tk-open { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+/* Five numbers, one row when the panel can hold them; never four and an orphan. */
+.sb-tk-fields { grid-template-columns: repeat(auto-fit, minmax(102px, 1fr)); gap: 12px; }
+.sb-tk-fields .sb-input { font-size: var(--fs-md); padding: 8px 12px; }
+
+.sb-tk-fold { border: 1.5px dashed var(--line); border-radius: var(--r-md); }
+.sb-tk-fold-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; width: 100%;
+  font: inherit; text-align: left; cursor: pointer; color: var(--muted);
+  background: transparent; border: 0; border-radius: var(--r-md); padding: 13px 16px;
+}
+.sb-tk-fold-head:hover .sb-tk-fold-title { color: var(--accent); }
+.sb-tk-fold-title { font-weight: 800; font-size: var(--fs-md); color: var(--heading); transition: color var(--dur-fast); }
+.sb-tk-fold-summary { flex: 1 1 auto; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sb-tk-fold .sb-tk-panel { padding-top: 2px; }
+
+/* --- The start bar: pinned to the screen while the ticket is on it.
+   Sticky, not fixed: it belongs to this card, arrives with it, and lets go
+   when the card ends — it never floats over the rest of the page. A short
+   screen scrolls inside the bar rather than losing the button off its edge. --- */
+.sb-tk-bar {
+  position: sticky; bottom: 14px; z-index: 6;
+  display: grid; gap: 12px; margin-top: 16px; padding: 12px 16px;
+  background: var(--bg-glass); backdrop-filter: blur(14px);
+  border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-2);
+  max-height: calc(100dvh - 28px); overflow-y: auto;
+}
+.sb-tk-bar--live { border-color: var(--live-line); }
+.sb-tk-bar--confirming { border: 1.5px solid var(--live-line); box-shadow: 0 16px 44px var(--live-soft), var(--shadow-2); padding: 18px 20px; }
+.sb-tk-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+.sb-tk-confirm { flex: 1 1 300px; font-size: 13.5px; line-height: 1.55; margin: 0; }
+.sb-tk-confirm--live { color: var(--muted); }
+.sb-tk-confirm--live b { color: var(--live); }
+.sb-tk-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-left: auto; }
+.sb-tk-summary { font-size: var(--fs-sm); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sb-tk-start { padding: 13px 26px; font-size: 15px; font-weight: 900; white-space: nowrap; }
+
+/* Real money, in full: the one panel that is never made compact. */
+.sb-tk-real { display: grid; gap: 15px; }
+.sb-tk-real > p { line-height: 1.7; max-width: 80ch; color: var(--text); font-variant-numeric: tabular-nums; }
+.sb-tk-real > p > b:first-child { color: var(--live); }
+.sb-tk-real code { font-family: var(--font-mono); font-size: 0.92em; background: var(--surface-3); padding: 1px 6px; border-radius: 6px; }
+.sb-tk-real-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.sb-tk-real-pass { flex: 0 1 330px; min-width: min(260px, 100%); }
+.sb-tk-real-go { margin-left: auto; }
+
+/* A medium window: the money lies down across the top, arithmetic beside it. */
+@media (max-width: 880px) {
+  .sb-tk-body { grid-template-columns: 1fr; }
+  .sb-tk-money { grid-template-columns: minmax(220px, 300px) 1fr; align-items: center; gap: 14px 20px; }
+  .sb-tk-math { border-top: 0; border-left: 1.5px dashed var(--line); padding: 2px 0 2px 20px; }
+}
+
+/* A phone: one column, full-width start, the bar still pinned — capital,
+   three switches and the button are a thumb's journey, not a scroll hunt. */
+@media (max-width: 620px) {
+  /* The chips already say the brakes; on a phone the head note would only
+     push the capital under the pinned bar. */
+  .sb-tk-head-note { display: none; }
+  .sb-tk-money { grid-template-columns: 1fr; padding: 16px; }
+  .sb-tk-math { border-left: 0; border-top: 1.5px dashed var(--line); padding: 12px 0 0; }
+  .sb-tk-amount .sb-input { font-size: 25px; }
+  .sb-tk-row { padding: 12px 14px; }
+  .sb-tk-chips { order: 3; flex-basis: 100%; padding-left: 60px; }
+  .sb-tk-panel { padding: 2px 14px 16px; }
+  .sb-tk-bar { bottom: 10px; padding: 13px 14px; border-radius: 18px; }
+  .sb-tk-confirm { font-size: var(--fs-sm); line-height: 1.5; }
+  .sb-tk-bar-row { gap: 10px 14px; }
+  .sb-tk-go { width: 100%; display: grid; gap: 9px; margin-left: 0; }
+  .sb-tk-start { width: 100%; padding: 14px 20px; white-space: normal; }
+  .sb-tk-real-go { width: 100%; margin-left: 0; display: grid; }
+  .sb-tk-real-pass { flex-basis: 100%; }
+}
+
+/* Stillness on request: folds simply are open or closed, switches just switch. */
+@media (prefers-reduced-motion: reduce) {
+  .sb-tk-panel { animation: none; }
+  .sb-tk-hunter, .sb-tk-switch, .sb-tk-switch::after, .sb-tk-chev, .sb-tk-tune, .sb-tk-fold-title { transition: none; }
+}
+
+/* ---------- Trade History, under the open positions (11 Dec 2026) ----------
+   The book itself, not thirty stories: one calm row per finished trade, the
+   hunter's colour on its edge, the result large enough to scan a column of,
+   and filters that answer "how is P6 really doing?" in one tap. Twenty-five
+   rows at a time, however long the book gets. Same Azure tokens both lights. */
+
+.sb-hist { scroll-margin-top: 84px; }
+.sb-hist-jump { color: var(--accent); font-weight: 800; }
+.sb-hist-head { display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: end; justify-content: space-between; }
+.sb-hist-sum { margin: 0; font-size: var(--fs-md); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sb-hist-sum b { color: var(--heading); }
+.sb-hist-sum b.sb-up { color: var(--up); } .sb-hist-sum b.sb-down { color: var(--down); }
+
+.sb-hist-filters { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.sb-hist-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+.sb-hist-pill {
+  font: inherit; font-size: var(--fs-sm); font-weight: 800; cursor: pointer;
+  color: var(--muted); background: transparent; border: 1px solid var(--line);
+  border-radius: var(--r-pill); padding: 7px 14px;
+  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+.sb-hist-pill span { font-variant-numeric: tabular-nums; opacity: 0.75; margin-left: 3px; }
+.sb-hist-pill:hover { color: var(--heading); border-color: var(--border-strong); }
+.sb-hist-pill:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+.sb-hist-pill--on {
+  color: var(--hunter, var(--accent));
+  background: color-mix(in srgb, var(--hunter, var(--accent)) 13%, transparent);
+  border-color: color-mix(in srgb, var(--hunter, var(--accent)) 60%, transparent);
+}
+
+.sb-hist-list { display: grid; }
+.sb-hist-row {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 6px 16px; align-items: center;
+  padding: 15px 6px 15px 14px; border-bottom: 1px solid var(--line);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--hunter, var(--border)) 55%, transparent);
+}
+.sb-hist-row:last-child { border-bottom: 0; }
+.sb-hist-main { min-width: 0; display: grid; gap: 3px; }
+.sb-hist-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.sb-hist-ticker { font-size: 16px; color: var(--heading); letter-spacing: 0.01em; }
+.sb-hist-hunter { font-size: var(--fs-sm); font-weight: 800; }
+.sb-hist-facts {
+  margin: 0; font-size: var(--fs-md); color: var(--muted); line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.sb-hist-facts b { color: var(--text); }
+.sb-hist-why { margin: 0; }
+.sb-hist-pnl { display: grid; justify-items: end; gap: 3px; text-align: right; }
+.sb-hist-pnl > b { font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.sb-hist-pct {
+  font-size: var(--fs-sm); font-weight: 800; font-variant-numeric: tabular-nums;
+  padding: 2px 9px; border-radius: var(--r-pill); background: var(--surface-3);
+}
+.sb-hist-pct.sb-up { background: var(--up-soft); }
+.sb-hist-pct.sb-down { background: var(--down-soft); }
+
+.sb-hist-more {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  justify-content: space-between; margin-top: 16px;
+}
+
+@media (max-width: 620px) {
+  .sb-hist-row { grid-template-columns: auto 1fr; padding: 14px 2px 14px 12px; }
+  .sb-hist-pnl { grid-column: 2; display: flex; align-items: center; gap: 10px; justify-items: start; text-align: left; }
+  .sb-hist-pnl > b { font-size: 18px; }
+  .sb-hist-more .sb-btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-hist-pill { transition: none; }
+}

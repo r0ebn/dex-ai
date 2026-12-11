@@ -1,10 +1,31 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useHome, useNow } from '../hooks/useHome';
 import {
   angka, durasi, hasil, hariJam, kataSkor, kelasJalur, persen, polaManusia, uang, type SahabatPosition,
 } from '../lib/sahabat';
 import { CoinLogo } from './CoinLogo';
 import { TokenLink } from './TokenLink';
+import { BrakeBar, peakPctOf } from './BrakeBar';
+
+/**
+ * A soft heartbeat when the price actually moves: the payload's own value
+ * is compared with the last one this card saw, and only a real change
+ * pulses, once, in the direction it moved. Polling an unchanged price
+ * stays perfectly still, and reduced motion stills it in CSS.
+ */
+function useDenyut(value: number | null): 'up' | 'down' | null {
+  const sebelum = useRef<number | null>(value);
+  const [denyut, setDenyut] = useState<'up' | 'down' | null>(null);
+  useEffect(() => {
+    const lama = sebelum.current;
+    sebelum.current = value;
+    if (lama === null || value === null || lama === value) return;
+    setDenyut(value > lama ? 'up' : 'down');
+    const t = window.setTimeout(() => setDenyut(null), 1_100);
+    return () => window.clearTimeout(t);
+  }, [value]);
+  return denyut;
+}
 
 function nada(v: number | null | undefined): string {
   if (v === null || v === undefined || v === 0) return 'sb-flat';
@@ -38,15 +59,16 @@ export function PositionCard({ p, detail = false }: { p: SahabatPosition; detail
   const jatah = p.holdLimitMinutes;
   const bagianWaktu = sisa === null || !jatah ? null : Math.max(0, Math.min(100, (sisa / jatah) * 100));
   const mendesak = sisa !== null && sisa <= 10;
+  const denyut = useDenyut(p.pnlPct ?? p.valueUsd);
 
   return (
     <article
-      className={`sb-card sb-card--soft sb-position ${p.lane === 'istimewa' ? 'sb-position--elite' : ''}`}
+      className={`sb-card sb-card--soft sb-position ${p.lane === 'istimewa' ? 'sb-position--elite' : ''} ${denyut ? `sb-position--tick-${denyut}` : ''}`}
       data-hunter={p.strategy || undefined}
       data-lane={p.lane ?? undefined}
     >
       <div className="sb-pos-head">
-        <CoinLogo symbol={p.symbol} mint={p.mint} imageUrl={p.imageUrl} size={48} />
+        <CoinLogo symbol={p.symbol} mint={p.mint} imageUrl={p.imageUrl} size={62} className="sb-coin--hero" />
         {p.score !== null ? (
           <div
             className={`sb-score-ring ${kata === 'Elite' ? 'sb-score-ring--gold' : kata === 'Watchlist' ? 'sb-score-ring--pink' : ''}`}
@@ -77,11 +99,19 @@ export function PositionCard({ p, detail = false }: { p: SahabatPosition; detail
 
       <p className="sb-story">{p.story}</p>
 
+      <BrakeBar
+        input={{
+          takeProfitPct: p.takeProfitPct,
+          stopLossPct: p.stopLossPct,
+          trailingPct: p.trailingPct,
+          currentPct: p.pnlPct,
+          peakPct: peakPctOf(p.entryPrice, p.highWaterPrice),
+        }}
+      />
+
       <div className="sb-facts">
         <span>Entry capital <b>{uang(p.entryUsd)}</b></span>
-        <span>Profit target <b>+{angka(p.takeProfitPct)}%</b></span>
-        <span>Loss brake <b>-{angka(p.stopLossPct)}%</b></span>
-        <span>Trailing brake <b>{angka(p.trailingPct)}%</b></span>
+        <span>Worth now <b>{uang(p.valueUsd)}</b></span>
         {sisa !== null ? (
           <span className={`sb-hold ${mendesak ? 'sb-hold--urgent' : ''}`}>
             <span>

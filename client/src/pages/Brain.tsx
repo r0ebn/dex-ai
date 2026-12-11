@@ -8,6 +8,7 @@ import {
 import { CoinLogo } from '../components/CoinLogo';
 import { HunterCore } from '../components/HunterCore';
 import { TokenLink } from '../components/TokenLink';
+import { RpcOnboarding } from '../components/RpcOnboarding';
 
 /**
  * The brain, thinking out loud (watching it work matters). Candidates
@@ -214,6 +215,8 @@ export function Brain() {
         <div className="sb-idle" role="status"><span aria-hidden="true">🍃</span><span><b>Why the engine is quiet?</b> {brain.idleReason}</span></div>
       ) : null}
 
+      <RpcOnboarding rpcConfigured={brain.rpcConfigured} />
+
       <section className="sb-brain-state" aria-label="The brain right now">
         <article className="sb-card sb-card--soft">
           <p className="sb-label">Market season</p>
@@ -238,13 +241,19 @@ export function Brain() {
             {brain.scan.lastScanAt
               ? <>
                   {sejak(brain.scan.lastScanAt, now)}
-                  {brain.scan.discovered !== null ? <> · {angka(brain.scan.discovered)} found, {angka(brain.scan.priced)} priced, {angka(brain.scan.scored)} scored closely</> : null}
+                  {brain.scan.discovered !== null ? <> · {angka(brain.scan.discovered)} found, <span className="sb-term" title="Priced: a live trading pair with a fresh price was found, so the coin could actually be judged">{angka(brain.scan.priced)} priced</span>, {angka(brain.scan.scored)} scored closely</> : null}
                   {' '}· {angka(brain.scan.decisions.buy)} buy, {angka(brain.scan.decisions.wait)} watching, {angka(brain.scan.decisions.reject)} turned away.
                 </>
               : 'No scan has been recorded yet.'}
             {' '}Scans run every {durasi(brain.scan.intervalSeconds / 60)}
             {brain.scan.nextScanAt && brain.running ? <>, next around {jam(brain.scan.nextScanAt)}</> : null}.
           </p>
+          {brain.scan.discovered !== null ? (
+            <p className="sb-muted" style={{ marginTop: 6 }}>
+              “Priced” means a live pair with a fresh price was found, so the coin could actually be judged.
+              {brain.scan.pricedNote ? <> {brain.scan.pricedNote}</> : null}
+            </p>
+          ) : null}
           {iramaScan !== null ? (
             <div className="sb-scan-rhythm">
               <span className="sb-scan-bar" role="img" aria-label={`About ${angka(iramaScan)} percent of the wait for the next scan`}>

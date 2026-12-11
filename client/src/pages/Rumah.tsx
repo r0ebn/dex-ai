@@ -11,6 +11,7 @@ import { HUNTERS, hasil, persen, sapaan, uang } from '../lib/sahabat';
 import { useMode } from '../hooks/useMode';
 import { LiveHome } from '../components/Live';
 import { TokenLink } from '../components/TokenLink';
+import { RpcOnboarding } from '../components/RpcOnboarding';
 
 /** Angka besar yang bergerak halus ke nilai barunya, tidak melompat. */
 function useAngkaHalus(target: number | null): number | null {
@@ -53,6 +54,12 @@ export function Rumah() {
         <h1 className="sb-sentence">{home.sentence}</h1>
       </section>
 
+      {/* Resting, the one thing this page is for is starting — so the ticket
+          comes first and the capital, weather and hunter cards follow it
+          (11 Dec 2026: nobody should scroll just to begin). Running,
+          there is no ticket and the page is exactly what it always was. */}
+      {!home.running ? <Ticket /> : null}
+
       <section className="sb-card" aria-label="Your capital now">
         <p className="sb-label">Your capital now{home.running ? '' : ' · engine resting'}</p>
         <div className="sb-equity" style={{ marginTop: 8 }}>
@@ -79,6 +86,8 @@ export function Rumah() {
           <span><b>Why the engine is quiet?</b> {home.idleReason}</span>
         </div>
       ) : null}
+
+      <RpcOnboarding rpcConfigured={home.rpcConfigured} />
 
       <section className="sb-card sb-card--soft" aria-label="Market season">
         <div className="sb-season">
@@ -153,14 +162,13 @@ export function Rumah() {
               <p>
                 {home.running
                   ? 'Your money is whole in cash, waiting for a chance worth taking — not forcing a buy. Patient quiet is a healthy decision.'
-                  : 'No paper session is running. Fill in the ticket below whenever you are ready; nothing here is in a hurry.'}
+                  : 'No paper session is running. The ticket at the top of this page is ready whenever you are; nothing here is in a hurry.'}
               </p>
             </div>
           )}
         </div>
       </section>
 
-      {!home.running ? <Ticket /> : null}
     </div>
   );
 }

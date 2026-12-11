@@ -35,6 +35,7 @@ import { paperSettings } from './paper.js';
 import { getPriceSource, type PriceSource } from '../market-data/price-source.js';
 import { getMintInfo } from '../market-data/rpc.js';
 import { tradingBlock } from '../safety/breakers.js';
+import { clearFillBlock, recordFillBlock } from './fill-block.js';
 
 export interface LiveCandidate {
   tokenMint: string;
@@ -107,31 +108,35 @@ export function createLiveEngine(deps: LiveEngineDeps): LiveEngine {
   const decimalsFor = deps.decimalsFor ?? (async (mint: string) => (await getMintInfo(mint).catch(() => null))?.decimals ?? null);
   let exitRunning = false;
 
-  const refuse = (reason: string, sizeUsd = 0): LiveBuyOutcome => ({ ok: false, reason, positionId: null, sizeUsd, status: 'refused' });
-
   async function buy(c: LiveCandidate): Promise<LiveBuyOutcome> {
+    // Every refusal lands on the decision too, with its code and the exact
+    // sentence (and figures) it was refused on, so the Brain never shrugs.
+    const refuse = (reason: string, sizeUsd = 0, code = 'LIVE_REFUSED', detail: Record<string, unknown> = {}): LiveBuyOutcome => {
+      recordFillBlock(db, c.decisionId, { code, mode: 'live', detail: { message: reason, ...detail } });
+      return { ok: false, reason, positionId: null, sizeUsd, status: 'refused' };
+    };
     const session = activeLiveSession(db);
-    if (!session) return refuse('no live session is running');
-    if (getSettings(db).system_paused === true) return refuse('the engine is paused');
+    if (!session) return refuse('no live session is running', 0, 'NO_LIVE_SESSION');
+    if (getSettings(db).system_paused === true) return refuse('the engine is paused', 0, 'SYSTEM_PAUSED');
     const block = tradingBlock(db);
-    if (block.blocked) return refuse(`a technical guard is open: ${block.reasons.map((r) => r.key).join(', ')}`);
-    if (!signer.status().unlocked) return refuse('the wallet is locked; start live again with the wallet password');
+    if (block.blocked) return refuse(`a technical guard is open: ${block.reasons.map((r) => r.key).join(', ')}`, 0, 'TECHNICAL_GUARD', { breakers: block.reasons });
+    if (!signer.status().unlocked) return refuse('the wallet is locked; start live again with the wallet password', 0, 'WALLET_LOCKED');
     if (db.prepare(`SELECT 1 FROM positions WHERE mode = 'live' AND state = 'open' AND token_mint = ?`).get(c.tokenMint)) {
-      return refuse('already holding this coin live');
+      return refuse('already holding this coin live', 0, 'DUPLICATE_POSITION');
     }
     const uncertain = uncertainLiveOrders(db).find((o) => o.token_mint === c.tokenMint);
     if (uncertain) {
-      return refuse(`order #${String(uncertain.id)} on this coin is still uncertain (${String(uncertain.status)}); reconciliation must settle it before any new order`);
+      return refuse(`order #${String(uncertain.id)} on this coin is still uncertain (${String(uncertain.status)}); reconciliation must settle it before any new order`, 0, 'UNCERTAIN_ORDER', { orderId: uncertain.id, orderStatus: uncertain.status });
     }
     const ticket = ticketSettingsFor(db, c.strategyKey, 'live');
-    if (!ticket) return refuse(`strategy ${c.strategyKey ?? 'unknown'} is not on the live ticket`);
+    if (!ticket) return refuse(`strategy ${c.strategyKey ?? 'unknown'} is not on the live ticket`, 0, 'STRATEGY_NOT_SELECTED', { strategyKey: c.strategyKey });
 
     // Size in SOL when the ticket says SOL: the lane factor the scanner applied
     // to the dollar figure (Trial = half) is carried over, then repriced fresh.
     let amountUsd = c.desiredUsd;
     let spendLamports: bigint;
     const solPrice = await prices.solPriceUsd().catch(() => null);
-    if (!solPrice || !(solPrice.priceUsd > 0) || solPrice.stale) return refuse('no fresh Jupiter SOL price to size real money on');
+    if (!solPrice || !(solPrice.priceUsd > 0) || solPrice.stale) return refuse('no fresh Jupiter SOL price to size real money on', 0, 'STALE_SOL_PRICE', { stale: solPrice?.stale ?? null, priceUsd: solPrice?.priceUsd ?? null });
     if (ticket.sizeSol) {
       const factor = ticket.sizeUsd > 0 ? Math.min(1, c.desiredUsd / ticket.sizeUsd) : 1;
       spendLamports = BigInt(Math.floor(ticket.sizeSol * factor * 1e9));
@@ -148,10 +153,12 @@ export function createLiveEngine(deps: LiveEngineDeps): LiveEngine {
       return refuse(
         `the session budget is committed: ${(committed / 1e9).toFixed(4)} SOL open + ${(Number(spendLamports) / 1e9).toFixed(4)} SOL asked, budget ${(Number(session.budget_sol_lamports) / 1e9).toFixed(4)} SOL`,
         amountUsd,
+        'SESSION_BUDGET',
+        { committedSol: committed / 1e9, askedSol: Number(spendLamports) / 1e9, budgetSol: Number(session.budget_sol_lamports) / 1e9 },
       );
     }
     const decimals = await decimalsFor(c.tokenMint);
-    if (decimals === null || decimals < 0 || decimals > 18) return refuse('the mint decimals could not be read from the chain; refusing to guess with real money', amountUsd);
+    if (decimals === null || decimals < 0 || decimals > 18) return refuse('the mint decimals could not be read from the chain; refusing to guess with real money', amountUsd, 'DECIMALS_UNKNOWN');
 
     const req: LiveSwapRequest = {
       side: 'buy',
@@ -178,10 +185,19 @@ export function createLiveEngine(deps: LiveEngineDeps): LiveEngine {
       positionId: result.positionId, signature: result.signature, error: result.error, amountUsd,
     }, now());
     if (result.status === 'filled') {
+      clearFillBlock(db, c.decisionId);
       logger.info('live', `LIVE BUY ${c.symbol ?? c.tokenMint} $${amountUsd.toFixed(2)}`, { positionId: result.positionId, signature: result.signature });
       deps.notify?.('buy', `LIVE BUY #${result.positionId ?? '?'} ${c.symbol ?? c.tokenMint.slice(0, 6)} $${amountUsd.toFixed(2)} · real money`);
       return { ok: true, reason: null, positionId: result.positionId, sizeUsd: amountUsd, status: result.status };
     }
+    // The executor's own verdict (NO_ROUTE, SEND_FAILED, an uncertain order
+    // still awaiting reconciliation, …), kept verbatim on the decision.
+    const [head, ...rest] = (result.error ?? result.status).split(':');
+    recordFillBlock(db, c.decisionId, {
+      code: /^[A-Z_]+$/.test((head ?? '').trim()) ? (head as string).trim() : 'LIVE_ORDER_FAILED',
+      mode: 'live',
+      detail: { message: rest.join(':').trim() || (result.error ?? result.status), orderStatus: result.status, orderId: result.orderId, sizeUsd: amountUsd },
+    });
     return { ok: false, reason: result.error ?? result.status, positionId: result.positionId, sizeUsd: amountUsd, status: result.status };
   }
 

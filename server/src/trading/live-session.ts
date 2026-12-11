@@ -237,6 +237,8 @@ export function liveStatePayload(db: Db) {
       takeProfitPct: p.take_profit_pct,
       stopLossPct: p.stop_loss_pct,
       trailingPct: p.trailing_stop_pct,
+      // The peak the trailing stop actually trails, for the TP/SL bar.
+      highWaterPrice: typeof p.high_water_price === 'number' ? p.high_water_price : null,
       exitReason: p.exit_reason,
       notes: p.notes,
     };

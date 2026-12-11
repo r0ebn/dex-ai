@@ -15,6 +15,7 @@ import { scoreToken, type ScoreResult, type SmartMoneySignal } from './scoring.j
 import { decide, type CapitalContext, type Decision, type DecisionSettings } from '../ai-brain/decision.js';
 import { portfolioSummary } from '../db/seed.js';
 import { executePaperBuy } from '../execution/paper.js';
+import { recordFillBlock } from '../execution/fill-block.js';
 import { activeSessionConfig, activeStrategyKeys, lastClosedAt, strategyOpenCount, ticketSettingsFor } from '../trading/session-strategies.js';
 import { analyseBehaviour, patternLabel, type Behaviour } from './behavior.js';
 import { refreshSeason, type Season } from './season.js';
@@ -127,6 +128,8 @@ export interface ScanResult {
   finishedAt: string;
   discovered: number;
   priced: number;
+  /** Why the rest were not priced: no Solana pair came back at all, or the pair carried no usable price/liquidity. */
+  unpriced?: { noPair: number; unusable: number };
   scored: number;
   decisions: { buy: number; wait: number; reject: number };
   executed: number;
@@ -317,13 +320,20 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
 
   const nowMs = now().getTime();
   const prepared: { mint: string; pair: NormalizedPair }[] = [];
+  // "17/40 priced" alone reads like a fault; keep the reason beside the number.
+  const unpriced = { noPair: 0, unusable: 0 };
   for (const mint of mints) {
     const pair = pickBestPair(pairs, mint, nowMs);
-    if (!pair) continue;
+    if (!pair) {
+      if (pairs.some((x) => x.chainId === 'solana' && x.baseToken.address === mint)) unpriced.unusable += 1;
+      else unpriced.noPair += 1;
+      continue;
+    }
     if (pair.boostActive === null && boostAmounts.has(mint)) pair.boostActive = boostAmounts.get(mint)!;
     prepared.push({ mint, pair });
   }
   result.priced = prepared.length;
+  result.unpriced = unpriced;
 
   // --- 2b. Primary price: Jupiter ------------------------------------------------
   // DexScreener discovered and described these pairs; the price a decision is priced on comes
@@ -926,14 +936,23 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
   const breakerBlock = tradingBlock(db);
   if (!deps.skipExecution && liveSession && buyCandidates.length > 0) {
     if (breakerBlock.blocked) {
-      for (const c of buyCandidates) result.blocked.push(`${c.symbol ?? c.mint}: blocked by open breaker(s): ${breakerBlock.reasons.map((r) => r.key).join(', ')}`);
+      for (const c of buyCandidates) {
+        result.blocked.push(`${c.symbol ?? c.mint}: blocked by open breaker(s): ${breakerBlock.reasons.map((r) => r.key).join(', ')}`);
+        recordFillBlock(db, c.decisionId, { code: 'TECHNICAL_GUARD', mode: 'live', detail: { breakers: breakerBlock.reasons } });
+      }
     } else if (!deps.liveBuy) {
-      for (const c of buyCandidates) result.blocked.push(`${c.symbol ?? c.mint}: live session running but no live engine is wired; nothing was sent`);
+      for (const c of buyCandidates) {
+        result.blocked.push(`${c.symbol ?? c.mint}: live session running but no live engine is wired; nothing was sent`);
+        recordFillBlock(db, c.decisionId, { code: 'LIVE_ENGINE_MISSING', mode: 'live', detail: {} });
+      }
       logger.error('scanner', 'Live session running without a live engine hook; approved buys were NOT executed');
     } else {
       buyCandidates.sort((a, b) => b.desiredUsd - a.desiredUsd || a.mint.localeCompare(b.mint));
       for (const c of buyCandidates) {
-        if (c.pair.priceUsd === null || c.pair.priceUsd <= 0) continue;
+        if (c.pair.priceUsd === null || c.pair.priceUsd <= 0) {
+          recordFillBlock(db, c.decisionId, { code: 'NO_REFERENCE_PRICE', mode: 'live', detail: { expectedPrice: c.pair.priceUsd } });
+          continue;
+        }
         const fill = await deps.liveBuy({
           tokenMint: c.mint, pairAddress: c.pair.pairAddress, symbol: c.symbol,
           strategyKey: c.strategyKey, decisionId: c.decisionId, desiredUsd: c.desiredUsd,
@@ -949,6 +968,7 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
       const keys = breakerBlock.reasons.map((r) => r.key).join(', ');
       for (const c of buyCandidates) {
         result.blocked.push(`${c.symbol ?? c.mint}: blocked by open breaker(s): ${keys}`);
+        recordFillBlock(db, c.decisionId, { code: 'TECHNICAL_GUARD', mode: 'paper', detail: { breakers: breakerBlock.reasons } });
       }
       logger.warn('scanner', 'New buys blocked by circuit breakers', {
         breakers: breakerBlock.reasons,
@@ -958,7 +978,10 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
     const quote = deps.quote === undefined ? createJupiterClient() : deps.quote;
     buyCandidates.sort((a, b) => b.desiredUsd - a.desiredUsd || a.mint.localeCompare(b.mint));
     for (const c of buyCandidates) {
-      if (c.pair.priceUsd === null || c.pair.priceUsd <= 0) continue;
+      if (c.pair.priceUsd === null || c.pair.priceUsd <= 0) {
+        recordFillBlock(db, c.decisionId, { code: 'NO_REFERENCE_PRICE', mode: 'paper', detail: { expectedPrice: c.pair.priceUsd } });
+        continue;
+      }
       const fill = await executePaperBuy(
         { db, settings, quote },
         {
@@ -982,6 +1005,13 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
       }
     }
     }
+  } else if (buyCandidates.length > 0) {
+    // Approved, but no executor was ever asked: say which of the two it was.
+    for (const c of buyCandidates) {
+      recordFillBlock(db, c.decisionId, deps.skipExecution
+        ? { code: 'EXECUTION_SKIPPED', mode: null, detail: {} }
+        : { code: 'MODE_NOT_PAPER', mode: null, detail: { mode: tradingMode } });
+    }
   }
 
   result.scored = scanned.length;
@@ -993,6 +1023,7 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
     status: errors.length ? 'degraded' : 'ok',
     discovered: result.discovered,
     priced: result.priced,
+    unpriced: result.unpriced ?? null,
     scored: result.scored,
     decisions: result.decisions,
     errors,

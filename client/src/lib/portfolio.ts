@@ -91,6 +91,9 @@ export interface PositionItem {
   entryLiquidityUsd: number | null;
   quoteSource: string | null;
   decisionId: number | null;
+  lane?: string | null;
+  imageUrl?: string | null;
+  pairUrl?: string | null;
 }
 
 export interface TradeItem {

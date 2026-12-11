@@ -37,7 +37,10 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   liquidity_drop_exit_pct: 40,
   momentum_reversal_pct: -8,
   // Scanner
-  scan_interval_seconds: 3600,
+  // 5 minutes: an hourly scan on a fresh install reads as a dead engine.
+  // Seed is INSERT OR IGNORE, so an existing database keeps whatever its
+  // owner chose — this only ever decides a brand-new install.
+  scan_interval_seconds: 300,
   scan_max_tokens: 40,
   max_pair_age_days: 30,
   // Paper run control: 'running' | 'stopped'. New and existing databases start stopped.

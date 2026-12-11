@@ -129,27 +129,6 @@ export function Catatan() {
         {data.shadow.note ? <p className="sb-muted" style={{ marginTop: 8 }}>{data.shadow.note}</p> : null}
       </section>
 
-      <section className="sb-card sb-card--soft" aria-label="The guards’ quotas">
-        <h2 className="sb-h">The guards’ quotas</h2>
-        <p className="sb-sub">Security checks and narration are used as sparingly as possible: only for candidates that have already passed every free filter.</p>
-        {data.usage.length ? (
-          <div className="sb-rows" style={{ marginTop: 8 }}>
-            {data.usage.map((u) => (
-              <div className="sb-row" key={u.provider}>
-                <div className="sb-grow">
-                  <b>{u.provider}</b>
-                  {u.note ? <div className="sb-muted">{u.note}</div> : null}
-                </div>
-                <div className="sb-muted" style={{ textAlign: 'right' }}>
-                  <b style={{ color: 'var(--heading)' }}>{angka(u.callsToday)}</b> today · {angka(u.callsMonth)} this month
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="sb-sub">No usage recorded yet.</p>
-        )}
-      </section>
     </div>
   );
 }
