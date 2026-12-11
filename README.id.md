@@ -61,9 +61,12 @@ Filosofinya *saring dulu, trading jarang*:
   sekali — mesin tidak pernah mengarang angka yang tidak diberikan kepadanya.
 - Aturan perilaku membaca pola hidup token sejauh ini, tekanan beli, dan
   akselerasi volume, lalu menolak bentuk-bentuk yang biasanya berarti jebakan.
-- Penjaga memeriksa silang holder dan risiko kontrak di chain, ditambah
-  RugCheck, Solana Tracker, dan catatan narasi X lewat Monid yang opsional
-  (dicatat, tidak pernah menjadi gerbang sendirian).
+- Penjaga memeriksa silang holder dan risiko kontrak: otoritas mint/freeze
+  dibaca di chain, konsentrasi holder datang dari RPC milikmu bila kamu
+  punya, dan dari **laporan RugCheck tanpa kunci** bila tidak, ditambah
+  Solana Tracker dan catatan narasi X lewat Monid yang opsional (dicatat,
+  tidak pernah menjadi gerbang sendirian). Clone baru butuh **nol kunci dan
+  nol daftar di tempat lain** — tiga pemburu bisa membeli apa adanya.
 - Harga datang dari **Jupiter** lebih dulu, penemuan dari DexScreener, candle
   dari GeckoTerminal. Setiap keputusan mencatat sumber mana yang memberi
   harga, dan kapan.
@@ -143,17 +146,25 @@ komentar di [`.env.example`](.env.example).
 
 | Variabel | Apa yang ditambahkannya | Tanpanya |
 | --- | --- | --- |
-| `SOLANA_RPC_URL` | RPC milikmu sendiri (ada tingkat gratis). Konsentrasi holder butuh `getTokenLargestAccounts`. | Endpoint publik; ia membatasi data holder, jadi skor terbatasi dan pembelian terblokir memang begitu desainnya. Ini kunci pertama yang layak diambil. |
+| `SOLANA_RPC_URL` | RPC milikmu sendiri (ada tingkat gratis): sampel holder segar hitungan menit lewat `getTokenLargestAccounts`, dan endpoint yang lebih kokoh untuk kiriman live. | Endpoint publik untuk bacaan chain, dan konsentrasi holder dari laporan RugCheck tanpa kunci (di-cache per mint sampai 6 jam, berlabel di setiap catatan). Tiga pemburu tetap bisa membeli; ini peningkat kesegaran, bukan syarat. |
 | `JUPITER_API_KEY` | Kunci gratis Jupiter milikmu: 60 permintaan/menit, bukan 30. | Tanpa kunci, lebih lambat, tetap jalan. |
 | `HELIUS_API_KEY` | Intelijen wallet / bukti smart-money, cadangan RPC. | Komponen itu absen dan cakupan mengatakannya. |
 | `SOLANA_TRACKER_API_KEY` | Pendapat risiko kedua untuk kandidat yang sudah lolos. | Penjaga mati dengan anggun. |
 | `MONID_API_KEY` | Catatan narasi X, hanya dicatat, anggaran harian. | Lapis mati dengan anggun. |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USER_IDS` | Bot milikmu sendiri: notifikasi dan perintah, hanya untuk id numerikmu. | Tanpa bot; dashboard lengkap tanpanya. |
 
-Bila `SOLANA_RPC_URL` belum ada, dashboard-nya sendiri menampilkan kartu
-yang mengatakannya, menjelaskan pemburu mana yang terikat dan kenapa, lalu
-menuntunmu mengambil kunci gratis — tidak perlu mengubek dokumentasi hanya
-untuk tahu kenapa tidak ada yang membeli.
+Dulu tidak begitu, dan versi jujurnya layak satu paragraf. RPC publik
+menolak metode holder, distribusi holder adalah 15% skor dan smart money
+10% lagi, jadi instalasi tanpa kunci dulu mentok di cakupan 75% melawan
+gerbang BUY 85% — dua pemburu terikat, diam-diam. Sejak 11 Des 2026 laporan
+RugCheck yang memang sudah diambil penjaga secara gratis membawa pengukuran
+yang sama (holder teratas non-program, dideduplikasi per pemilik), jadi
+kandidat tanpa kunci mencapai cakupan 90% dengan smart money tetap jujur
+kosong. Tidak ada gerbang, bobot, atau ambang yang bergerak; datanya saja
+yang sekarang sampai. Pertukarannya kesegaran: laporan yang di-cache sampai
+6 jam melawan sampel RPC sendiri hitungan menit, dan setiap skor serta
+sinyal menyebut sumber mana yang mengukurnya. Bila RugCheck tumbang, data
+holder kosong dan tidak ada yang membeli atas tebakan — persis seperti dulu.
 
 Jangan pernah membagikan kunci, dan jangan pernah commit `.env` kamu. Tidak
 ada orang dari proyek ini yang akan memintanya.

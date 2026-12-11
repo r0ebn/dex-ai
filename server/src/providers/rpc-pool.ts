@@ -103,7 +103,7 @@ export function rpcEndpoints(): RpcEndpoint[] {
       warnedAboutPublicPrimary = true;
       // Never a silent substitution: the console and the logs both say the configured endpoint is missing.
       console.warn(
-        'rpc-pool: SOLANA_RPC_URL is not configured — using the free public endpoint. getTokenLargestAccounts is rate-limited there, so holder concentration will be unavailable.',
+        'rpc-pool: SOLANA_RPC_URL is not configured — using the free public endpoint. getTokenLargestAccounts is rate-limited there, so holder concentration comes from the keyless RugCheck report instead (cached per mint, labelled in the record). An own RPC is a freshness upgrade, not a requirement.',
       );
     }
     endpoints.push({

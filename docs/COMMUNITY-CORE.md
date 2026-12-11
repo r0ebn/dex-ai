@@ -37,6 +37,37 @@ below 0.85, be capped at 72 and BUY-blocked. That is the whole documented impact
 tests. For an install that never had a Birdeye key, the removal itself changes nothing; the Jupiter price overlay can intentionally change a decision/mark
 price versus DexScreener.
 
+### Zero keys, three hunters (11 Dec 2026)
+
+A new-user simulation measured the hole exactly: without an own `SOLANA_RPC_URL` the public
+endpoint refuses `getTokenLargestAccounts`, so holder distribution (0.15) was empty for 12/12
+candidates and smart money (0.10, Helius) with it — coverage stopped at 0.75 against the 0.85
+BUY gate, and New Token and Momentum could mathematically never buy. Only P6 (no score) hunted.
+
+The fix is data, not thresholds. The keyless RugCheck report the guards already fetch (~1 rps,
+6 h per-mint DB cache) carries `topHolders` with owner, percentage and program labels, plus
+`totalHolders`. `assessRugReport` excludes AMM/LOCKER accounts, de-duplicates by controlling
+owner (one wallet, several token accounts = one owner), skips rows without a real percentage,
+and reports top-10/top-1 non-program concentration. In the scanner, after the on-chain
+mint/freeze read, a candidate whose RPC holder sample is missing spends one early RugCheck call
+only when the answer can change its fate: authorities verified and dead, liquidity at or above
+the decision floor, and present data + 0.15 able to reach 0.85. Best candidate first, shared
+queue and cache with the final lane guard (never fetched twice), 40 s wall-clock budget for the
+phase so a slow RugCheck cannot stall a 5-minute scan. A dirty report still measures holders and
+the lane guard still refuses the token; RugCheck down means holder data missing and no BUY.
+
+Weights, the 0.85 gate and the 68/72 lanes are untouched. Smart money stays honestly missing
+without Helius — a keyless candidate reaches 0.90, not a re-labelled copy of the buy/sell
+component (that pressure is already 0.15 of the score; counting it twice under a smarter name
+would be the quiet threshold cut this project refuses). Provenance travels everywhere the number
+does: `holderSource` (`rpc` | `rugcheck`), `holderAsOf`, `top10HolderPct`, `totalHolders` in the
+score detail, the decision market record and `signals_json`; `ScanResult.holders` counts sources
+and the phase cost per cycle. Trade-offs, stated plainly: the report may be up to 6 hours old
+against a minutes-fresh RPC sample; exchange wallets RugCheck does not label as programs stay
+counted, so the figure is conservative; authorities are still read on chain only, so a fully
+unreachable RPC still means no BUY. An own RPC always wins when it answers. The RPC onboarding
+card and ticket warning were removed the same day: there is no key left to nag about.
+
 ## 2. Wallet import
 
 One endpoint, `POST /api/wallet/import`, behind the owner session, owner re-authentication,

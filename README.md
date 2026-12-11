@@ -58,9 +58,12 @@ The philosophy is *filter first, trade rarely*:
   can block a buy outright — the engine never invents a number it was not given.
 - Behaviour rules read the pattern of a token's life so far, buy pressure and
   volume acceleration, and refuse the shapes that usually mean a trap.
-- Guards cross-check holders and contract risk on chain, plus optional
-  RugCheck, Solana Tracker and an X-narrative note via Monid (recorded, never
-  a gate by itself).
+- Guards cross-check holders and contract risk: mint/freeze authorities are
+  read on chain, holder concentration comes from your own RPC when you have
+  one and from the **keyless RugCheck report** when you do not, plus optional
+  Solana Tracker and an X-narrative note via Monid (recorded, never a gate
+  by itself). A fresh clone needs **no key and no sign-up anywhere** — all
+  three hunters can buy as installed.
 - Prices come from **Jupiter** first, discovery from DexScreener, candles from
   GeckoTerminal. Every decision records which source priced it, and when.
 - The **Brain page** shows the engine thinking live: the candidate funnel,
@@ -134,16 +137,25 @@ record) when absent. Everything is commented in [`.env.example`](.env.example).
 
 | Variable | What it adds | Without it |
 | --- | --- | --- |
-| `SOLANA_RPC_URL` | Your own RPC (free tiers exist). Holder concentration needs `getTokenLargestAccounts`. | Public endpoint; it rate-limits holder data, so scores cap and buys are blocked by design. This is the first key worth getting. |
+| `SOLANA_RPC_URL` | Your own RPC (free tiers exist): holder samples minutes-fresh via `getTokenLargestAccounts`, and a sturdier endpoint for live sends. | Public endpoint for chain reads, and holder concentration from the keyless RugCheck report (cached per mint for up to 6 hours, labelled in every record). All three hunters buy either way; this is a freshness upgrade, not a requirement. |
 | `JUPITER_API_KEY` | Your own free Jupiter key: 60 requests/min instead of 30. | Keyless, slower, still works. |
 | `HELIUS_API_KEY` | Wallet intelligence / smart-money evidence, RPC fallback. | That component is absent and coverage says so. |
 | `SOLANA_TRACKER_API_KEY` | A second risk opinion on candidates that already pass. | Guard gracefully off. |
 | `MONID_API_KEY` | X-narrative note, recorded only, daily budget. | Layer gracefully off. |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USER_IDS` | Your own bot: notifications and commands, allow-listed to your numeric id. | No bot; the dashboard is complete without it. |
 
-If `SOLANA_RPC_URL` is missing, the dashboard itself shows a card that says
-so, explains which hunters it ties up and why, and walks you through getting
-a free key — no hunting through docs to find out why nothing buys.
+That was not always true, and the honest version is worth one paragraph.
+The public RPC refuses the holder method, holder distribution is 15% of the
+score and smart money another 10%, so a keyless install used to stop at 75%
+coverage against the 85% BUY gate — two hunters tied, quietly. Since
+11 Dec 2026 the RugCheck report the guards already fetch for free carries
+the same measurement (non-program top holders, de-duplicated by owner), so
+a keyless candidate reaches 90% coverage with smart money still honestly
+missing. No gate, weight or threshold moved; the data simply arrives now.
+The trade-off is freshness: a report cached for up to 6 hours against an
+own-RPC sample minutes old, and every score and signal says which source
+measured it. If RugCheck is down, holder data is missing and nothing buys
+on a guess — exactly as before.
 
 Never share a key, and never commit your `.env`. Nobody from this project
 will ever ask for one.

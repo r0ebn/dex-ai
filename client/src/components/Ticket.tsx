@@ -218,13 +218,6 @@ export function Ticket() {
         </p>
       </div>
 
-      {home?.rpcConfigured === false ? (
-        <p className="sb-tk-rpc" role="status">
-          <b>One thing first:</b> without its own free RPC key the engine can watch with New Token and
-          Momentum, but not buy with them — P6 hunts either way. <a href="#rpc-key">The two-minute fix is just below.</a>
-        </p>
-      ) : null}
-
       <div className="sb-tk-body">
         <div className="sb-tk-money">
           <label className="sb-field">

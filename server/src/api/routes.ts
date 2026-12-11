@@ -316,6 +316,7 @@ export function createRouter({ db, market, logger, chart, reschedule, liveEngine
         scored: result.scored,
         decisions: result.decisions,
         executed: result.executed,
+        holders: result.holders ?? null,
         blocked: result.blocked,
         errors: result.errors,
         finishedAt: result.finishedAt,

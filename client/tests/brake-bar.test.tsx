@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BrakeBar, brakeGeometry, peakPctOf } from '../src/components/BrakeBar';
-import { RpcOnboarding } from '../src/components/RpcOnboarding';
 import { openingWallet, TICKET_DEFAULT_CAPITAL_USD } from '../src/components/Ticket';
 
 /** the default brakes: target +20, hard brake -10, trail 10. */
@@ -100,21 +99,6 @@ describe('the ticket wallet connects in your head', () => {
   });
 });
 
-describe('the RPC card accuses nobody it should not', () => {
-  it('shows only on an explicit false, with the exact two-minute steps', () => {
-    const html = renderToStaticMarkup(<RpcOnboarding rpcConfigured={false} />);
-    expect(html).toContain('New Token and Momentum can watch, but not buy yet');
-    expect(html).toContain('https://www.helius.dev');
-    expect(html).toContain('https://www.alchemy.com');
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain('SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=YOUR_KEY');
-    expect(html).toContain('.env.example');
-    expect(html).toContain('no credit card');
-    expect(html).toContain('P6');
-  });
-
-  it('a configured RPC, or an older engine that says nothing, shows no card', () => {
-    expect(renderToStaticMarkup(<RpcOnboarding rpcConfigured />)).toBe('');
-    expect(renderToStaticMarkup(<RpcOnboarding />)).toBe('');
-  });
-});
+// The RPC onboarding card was removed 11 Dec 2026: holder data comes from
+// the keyless RugCheck report when no own RPC answers, so a fresh clone
+// hunts with all three hunters and there is no key left to nag about.

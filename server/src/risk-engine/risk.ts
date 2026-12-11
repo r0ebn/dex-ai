@@ -13,8 +13,22 @@ export interface SecurityFacts {
   freezeAuthority: string | null;
   top10HolderPct: number | null;
   top1HolderPct: number | null;
-  /** True when the RPC enrichment ran for this token. */
+  /** True when the RPC enrichment ran for this token (mint/freeze read on chain). */
   verified: boolean;
+  /**
+   * Where the holder concentration came from (11 Dec 2026, zero-key path).
+   * 'rpc' is our own getTokenLargestAccounts sample (minutes old, needs an
+   * endpoint that allows the method); 'rugcheck' is the keyless RugCheck
+   * report (non-program top holders, cached per mint for up to 6 hours).
+   * RPC always wins when it answers; the label travels into the score
+   * detail and the signal record so no number pretends to be fresher
+   * than it is. Absent on records built before the field existed.
+   */
+  holderSource?: 'rpc' | 'rugcheck' | null;
+  /** When the holder sample/report was taken, ISO. */
+  holderAsOf?: string | null;
+  /** Full holder count when the source publishes one (RugCheck does; the RPC top-20 sample does not). */
+  totalHolders?: number | null;
 }
 
 export interface RiskInput {

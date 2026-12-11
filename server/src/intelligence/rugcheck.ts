@@ -6,6 +6,13 @@
  * LP rules only after graduation), and RugCheck as a negative filter only — a
  * clean report never adds score, it merely fails to refuse.
  *
+ * Since 11 Dec 2026 the same report also carries the holder component of
+ * the score when the RPC cannot answer getTokenLargestAccounts (the
+ * zero-key path in scanner.ts): non-program top holders de-duplicated by
+ * owner, labelled 'rugcheck' wherever the number is shown. A clean report
+ * still never adds score by itself — the concentration figure is data,
+ * scored by the same curve as the RPC sample, dirty reports included.
+ *
  * Failure behaviour for the score lanes is explicit, never silent: a 404 or a
  * network failure falls back to the on-chain mint/freeze facts the scanner
  * already read through the RPC pool, and the decision records which path
@@ -28,6 +35,10 @@ export interface RugCheckVerdict {
   band: 'good' | 'warning' | 'danger' | null;
   lpLockedPct: number | null;
   top10NonProgramPct: number | null;
+  /** Largest single non-program owner, same sample. Optional: cache rows written before 11 Dec 2026 lack it. */
+  top1NonProgramPct?: number | null;
+  /** RugCheck's full holder count for the mint, when published. */
+  totalHolders?: number | null;
   risks: { name: string; level: string }[];
   reasons: string[];
   checkedAt: string;
@@ -74,9 +85,23 @@ export function assessRugReport(raw: unknown, now = new Date()): RugCheckVerdict
   const holders = asArray(d.topHolders)
     .map((h) => asRecord(h))
     .filter((h) => !isProgram(asStr(h.owner)) && !isProgram(asStr(h.address)));
-  const top10 = holders.length
-    ? Math.round(holders.slice(0, 10).reduce((s, h) => s + (asNum(h.pct) ?? 0), 0) * 100) / 100
-    : null;
+  // De-duplicate by controlling owner before summing, exactly like the RPC
+  // sample in market-data/holders.ts: one wallet can hold several token
+  // accounts, and counting accounts would understate a split position.
+  // A holder row without a real percentage is skipped, never read as 0%.
+  // Exchange and locker wallets RugCheck does not label as programs stay
+  // counted, which makes this figure conservative (never flattering).
+  const byOwner = new Map<string, number>();
+  for (const h of holders) {
+    const pct = asNum(h.pct);
+    if (pct === null || pct < 0) continue;
+    const owner = asStr(h.owner) ?? asStr(h.address) ?? `row-${byOwner.size}`;
+    byOwner.set(owner, (byOwner.get(owner) ?? 0) + pct);
+  }
+  const ownerPcts = [...byOwner.values()].sort((a, b) => b - a);
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const top10 = ownerPcts.length ? round2(ownerPcts.slice(0, 10).reduce((s, p) => s + p, 0)) : null;
+  const top1 = ownerPcts.length ? round2(ownerPcts[0]!) : null;
   if (top10 !== null && top10 > 50) hard(`the 10 largest non-program holders hold ${top10}% of the supply`);
 
   // LP rules apply only to the primary non-curve market; a bonding curve has no LP yet.
@@ -106,6 +131,8 @@ export function assessRugReport(raw: unknown, now = new Date()): RugCheckVerdict
     band,
     lpLockedPct,
     top10NonProgramPct: top10,
+    top1NonProgramPct: top1,
+    totalHolders: asNum(d.totalHolders),
     risks,
     reasons,
     checkedAt: now.toISOString(),
@@ -119,6 +146,8 @@ export function fallbackVerdict(security: SecurityFacts | null, why: string, now
     band: null,
     lpLockedPct: null,
     top10NonProgramPct: security?.top10HolderPct ?? null,
+    top1NonProgramPct: security?.top1HolderPct ?? null,
+    totalHolders: security?.totalHolders ?? null,
     risks: [] as { name: string; level: string }[],
     checkedAt: now.toISOString(),
   } as const;

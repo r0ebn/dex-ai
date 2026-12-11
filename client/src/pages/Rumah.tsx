@@ -11,7 +11,6 @@ import { HUNTERS, hasil, persen, sapaan, uang } from '../lib/sahabat';
 import { useMode } from '../hooks/useMode';
 import { LiveHome } from '../components/Live';
 import { TokenLink } from '../components/TokenLink';
-import { RpcOnboarding } from '../components/RpcOnboarding';
 
 /** Angka besar yang bergerak halus ke nilai barunya, tidak melompat. */
 function useAngkaHalus(target: number | null): number | null {
@@ -87,7 +86,6 @@ export function Rumah() {
         </div>
       ) : null}
 
-      <RpcOnboarding rpcConfigured={home.rpcConfigured} />
 
       <section className="sb-card sb-card--soft" aria-label="Market season">
         <div className="sb-season">

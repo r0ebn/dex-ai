@@ -147,16 +147,29 @@ export function scoreToken(input: ScoreInput): ScoreResult {
   // --- Holder distribution (15%) --------------------------------------------
   {
     let s: number | null = null;
-    let detail = 'Holder data not read (RPC unavailable)';
+    let detail = 'Holder data not read (neither RPC nor RugCheck answered)';
     const top10 = security?.top10HolderPct ?? null;
     if (security?.verified && top10 !== null) {
       if (top10 <= 15) s = 100;
       else if (top10 <= 30) s = 100 - (top10 - 15) * 1.5;
       else if (top10 <= 60) s = 77 - (top10 - 30) * 1.9;
       else s = Math.max(0, 20 - (top10 - 60) * 1.5);
-      detail = `top 10 non-pool accounts hold ${top10.toFixed(1)}% of supply`;
+      // Same curve whatever the source; the label says which one measured
+      // it and how old it may be. The keyless RugCheck report is cached
+      // per mint for up to 6 hours, the own-RPC sample is minutes old.
+      detail =
+        security.holderSource === 'rugcheck'
+          ? `top 10 non-program owners hold ${top10.toFixed(1)}% of supply (keyless RugCheck report${security.holderAsOf ? `, checked ${security.holderAsOf}` : ''}${security.totalHolders ? `, ${security.totalHolders.toLocaleString('en-US')} holders` : ''})`
+          : `top 10 non-pool accounts hold ${top10.toFixed(1)}% of supply (own RPC sample)`;
     }
-    push('holderDistribution', 'Holder distribution', SCORE_WEIGHTS.holderDistribution, s, s === null ? 'missing' : 'live', detail);
+    push(
+      'holderDistribution',
+      'Holder distribution',
+      SCORE_WEIGHTS.holderDistribution,
+      s,
+      s === null ? 'missing' : security?.holderSource === 'rugcheck' ? 'derived' : 'live',
+      detail,
+    );
   }
 
   // --- Smart money (10%) -----------------------------------------------------

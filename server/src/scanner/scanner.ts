@@ -11,7 +11,7 @@ import { defaultSmartMoneyProvider, type SmartMoneyProvider } from '../intellige
 import { createMarketIntel, type MarketIntel, type CandidateIntel } from '../intelligence/market-intel.js';
 import { getPriceSource, type PriceSource } from '../market-data/price-source.js';
 import { assessRisk, type SecurityFacts } from '../risk-engine/risk.js';
-import { scoreToken, type ScoreResult, type SmartMoneySignal } from './scoring.js';
+import { SCORE_WEIGHTS, scoreToken, type ScoreResult, type SmartMoneySignal } from './scoring.js';
 import { decide, type CapitalContext, type Decision, type DecisionSettings } from '../ai-brain/decision.js';
 import { portfolioSummary } from '../db/seed.js';
 import { executePaperBuy } from '../execution/paper.js';
@@ -136,6 +136,8 @@ export interface ScanResult {
   blocked: string[];
   /** Chart Intelligence annotations for this cycle (never an execution authorisation). */
   chart: ({ mint: string } & ChartAnnotation)[];
+  /** Holder provenance this cycle: own-RPC samples, keyless RugCheck reports, still missing, and what the RugCheck phase cost. */
+  holders?: { rpc: number; rugcheck: number; missing: number; rugcheckCalls: number; rugcheckMs: number };
   /** How many candidates had a real wallet-activity signal this cycle. */
   smartMoney?: { available: number; missing: number };
   /** Intelligence coverage for this cycle, including conflicts and BUY→WAIT holds. */
@@ -193,8 +195,56 @@ export const defaultSecurityProvider: SecurityProvider = async (mint) => {
     top10HolderPct: holders.top10Pct,
     top1HolderPct: holders.top1Pct,
     verified: true,
+    holderSource: holders.top10Pct !== null ? 'rpc' : null,
+    holderAsOf: holders.top10Pct !== null ? holders.fetchedAt : null,
+    totalHolders: null, // the top-20 RPC sample is a sample, not a population count
   };
 };
+
+/**
+ * The zero-key holder path (11 Dec 2026). Measured before it was built:
+ * without an own SOLANA_RPC_URL the public endpoint refuses
+ * getTokenLargestAccounts, so holder distribution (15% of the score) was
+ * empty for every candidate and smart money (10%, Helius) with it —
+ * coverage stopped at 75% against the 85% BUY gate, and New Token and
+ * Momentum could mathematically never buy. The keyless RugCheck report
+ * the guards already fetch carries the same measurement (non-program top
+ * holders, de-duplicated by owner), so it now fills the component when
+ * the RPC cannot. Coverage rises only because real data arrived: the 85%
+ * gate, the 68/72 lanes and every weight are untouched, smart money stays
+ * honestly missing without Helius (90% coverage, not a re-labelled
+ * copy of the buy/sell component), and an own RPC still wins whenever it
+ * answers because its sample is minutes old against a report cached for
+ * up to 6 hours.
+ *
+ * A candidate only spends a RugCheck call this early when the answer can
+ * change its fate: the mint/freeze facts are verified on chain and dead
+ * (a live authority already fails the risk gate), liquidity clears the
+ * decision floor, and the data already present plus the 15% holder
+ * weight can reach the 85% gate at all. Everyone else keeps the old
+ * behaviour — RugCheck as the final guard for approved candidates only.
+ */
+export function needsRugCheckHolders(
+  security: SecurityFacts | null,
+  pair: NormalizedPair,
+  coverageWithoutHolders: number,
+  minLiquidityUsd: number,
+): boolean {
+  if (!security?.verified || security.top10HolderPct !== null) return false;
+  if (security.mintAuthority || security.freezeAuthority) return false;
+  if ((pair.liquidityUsd ?? 0) < minLiquidityUsd) return false;
+  return coverageWithoutHolders + SCORE_WEIGHTS.holderDistribution >= 0.85 - 1e-9;
+}
+
+/**
+ * Wall-clock budget for the early RugCheck holder phase. Calls run best
+ * candidate first through the client's own ~1 rps queue and 6-hour
+ * per-mint cache, so a warm cycle costs almost nothing; the budget only
+ * bites when RugCheck itself is slow or down, and then the rest of the
+ * cycle proceeds with holder data honestly missing instead of a scan
+ * that takes minutes. The default scan interval is 5 minutes.
+ */
+export const HOLDER_FALLBACK_BUDGET_MS = 40_000;
 
 async function doScan(deps: ScannerDeps): Promise<ScanResult> {
   const { db, market, logger } = deps;
@@ -436,6 +486,13 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
     .sort((a, b) => b.prelimScore.total - a.prelimScore.total)
     .slice(0, enrichLimit);
 
+  // One guard set for the whole cycle: the early holder phase and the final
+  // lane guard share the RugCheck queue and its 6-hour per-mint cache, so a
+  // candidate measured early is never fetched twice.
+  const guards: ScannerGuards | null =
+    deps.guards === undefined
+      ? { rugcheck: createRugCheckClient({ db }), tracker: createSolanaTrackerClient({ db }), narrative: createNarrativeClient({ db }) }
+      : deps.guards;
   const provider = deps.securityProvider ?? defaultSecurityProvider;
   const security = new Map<string, SecurityFacts | null>();
   await Promise.all(
@@ -447,6 +504,60 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
       }
     }),
   );
+
+  // --- 4a2. Holders without a key: RugCheck fills what the RPC could not --
+  {
+    const startedMs = Date.now();
+    let calls = 0;
+    let filled = 0;
+    let skippedForBudget = 0;
+    if (guards) {
+      const minLiquidity = Number(settings.min_liquidity_usd ?? 25_000);
+      for (const { mint, pair, prelimScore } of prelim) {
+        const sec = security.get(mint) ?? null;
+        if (!needsRugCheckHolders(sec, pair, prelimScore.coverage, minLiquidity)) continue;
+        if (Date.now() - startedMs > HOLDER_FALLBACK_BUDGET_MS) {
+          skippedForBudget += 1;
+          continue;
+        }
+        calls += 1;
+        const rug = await guards.rugcheck.check(mint, sec).catch(() => null);
+        // Only a real report counts as holder data. The RPC-fallback verdict
+        // merely echoes the security facts we already have (top10 null), and
+        // a dirty report's concentration is still a measurement — the lane
+        // guard refuses the token later with the number on the record.
+        if (rug && rug.source === 'rugcheck' && rug.top10NonProgramPct !== null && sec) {
+          security.set(mint, {
+            ...sec,
+            top10HolderPct: rug.top10NonProgramPct,
+            top1HolderPct: rug.top1NonProgramPct ?? sec.top1HolderPct,
+            holderSource: 'rugcheck',
+            holderAsOf: rug.checkedAt,
+            totalHolders: rug.totalHolders ?? null,
+          });
+          filled += 1;
+        }
+      }
+    }
+    const values = [...security.values()];
+    result.holders = {
+      rpc: values.filter((s) => s?.top10HolderPct !== null && s?.top10HolderPct !== undefined && s.holderSource !== 'rugcheck').length,
+      rugcheck: values.filter((s) => s?.holderSource === 'rugcheck').length,
+      missing: values.filter((s) => !s || s.top10HolderPct === null).length,
+      rugcheckCalls: calls,
+      rugcheckMs: Date.now() - startedMs,
+    };
+    if (calls > 0) {
+      logger.info('security', 'Holder concentration from the keyless RugCheck report where the RPC could not answer', {
+        calls,
+        filled,
+        skippedForBudget,
+        ms: result.holders.rugcheckMs,
+        rpc: result.holders.rpc,
+        missing: result.holders.missing,
+      });
+    }
+  }
 
   // --- 4c. Jupiter intelligence: evidence on the decision, never a signal -----------
   // The overview/volume/holder/trader facts are attached to the decision record and used to
@@ -534,12 +645,16 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
   const cooldowns = rpcCooldowns();
   if (missingHolders > 0) {
     const limited = Object.keys(cooldowns).length > 0;
-    const message = limited
-      ? `RPC method(s) rate-limited: ${Object.keys(cooldowns).join(', ')}. Set SOLANA_RPC_URL to a provider that allows getTokenLargestAccounts (Alchemy: https://solana-mainnet.g.alchemy.com/v2/<key>) and HELIUS_API_KEY for wallet intelligence to restore holder and smart-money data.`
-      : 'Set SOLANA_RPC_URL to an RPC provider that allows getTokenLargestAccounts.';
+    const message =
+      'Neither the RPC nor the keyless RugCheck report produced a holder sample for them this cycle ' +
+      '(a candidate below the liquidity floor, with a live authority, or without enough other data ' +
+      'to reach the coverage gate is not sent to RugCheck early). An own SOLANA_RPC_URL that allows ' +
+      'getTokenLargestAccounts makes holder data minutes-fresh instead of report-cached; it is an ' +
+      'upgrade, not a requirement.' +
+      (limited ? ` RPC method(s) rate-limited: ${Object.keys(cooldowns).join(', ')}.` : '');
     logger[limited ? 'warn' : 'info'](
       'security',
-      `Holder concentration unavailable for ${missingHolders}/${securityValues.length} tokens — scores capped and no BUY can be approved without it`,
+      `Holder concentration unavailable for ${missingHolders}/${securityValues.length} tokens from either source — those scores stay capped and no BUY is approved without it`,
       { cooldowns, fix: message },
     );
     const hourAgo = new Date(nowMs - 3_600_000).toISOString();
@@ -552,7 +667,7 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
          VALUES (?, 'MEDIUM', 'RPC_HOLDER_DATA', NULL, ?, ?)`,
       ).run(
         now().toISOString(),
-        `Holder concentration could not be read for ${missingHolders} token(s), so their scores are capped and no BUY is approved. ${message}`,
+        `Holder concentration could not be read for ${missingHolders} token(s) from either source, so their scores are capped and no BUY is approved for them. ${message}`,
         JSON.stringify({ cooldowns }),
       );
     }
@@ -689,6 +804,10 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
           checks: decision.checks,
           behaviour: { pattern: behaviour.pattern, pressureScore: behaviour.pressureScore, buyRatios: behaviour.buyRatios, volumeAcceleration: behaviour.volumeAcceleration, boosted: behaviour.boosted, wash: behaviour.wash },
           season: { label: season.label, solChangeH24: season.solChangeH24, caution: season.caution },
+          holderSource: sec?.holderSource ?? null,
+          holderAsOf: sec?.holderAsOf ?? null,
+          top10HolderPct: sec?.top10HolderPct ?? null,
+          totalHolders: sec?.totalHolders ?? null,
           priceSource: pair.priceSource ?? 'dexscreener',
           priceAt: pair.priceAt ?? null,
           dexscreenerPriceUsd: pair.dexscreenerPriceUsd ?? pair.priceUsd,
@@ -779,15 +898,12 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
   }
 
   // --- 5a2. DEX AI 2.0 lanes: pattern veto, guards, season, shadow ---------
-  // Only candidates the whole existing gate stack approved reach the guards, so
-  // RugCheck/Solana Tracker/Monid calls stay rare and budgeted. A refusal here
+  // Only candidates the whole existing gate stack approved reach the tracker
+  // and narrative guards; RugCheck may already have measured holders for a
+  // plausible candidate in 4a2, and the shared cache makes this call free. A refusal here
   // downgrades the decision to WAIT with the reason on the record and keeps the
   // coin in shadow mode; an approval stamps lane + the full signal bundle.
   {
-    const guards: ScannerGuards | null =
-      deps.guards === undefined
-        ? { rugcheck: createRugCheckClient({ db }), tracker: createSolanaTrackerClient({ db }), narrative: createNarrativeClient({ db }) }
-        : deps.guards;
     const threshold = Number(settings.buy_score_threshold ?? 72);
     const sessionId = liveSession?.id ?? activeSessionId(db);
     for (let i = buyCandidates.length - 1; i >= 0; i -= 1) {
@@ -809,6 +925,10 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
         wash: c.behaviour.wash,
         season: { label: season.label, solChangeH24: season.solChangeH24, caution: season.caution },
         threshold,
+        holderSource: c.security?.holderSource ?? null,
+        holderAsOf: c.security?.holderAsOf ?? null,
+        top10HolderPct: c.security?.top10HolderPct ?? null,
+        totalHolders: c.security?.totalHolders ?? null,
       };
       const refuse = (code: string, reason: string, signals: Record<string, unknown>) => {
         buyCandidates.splice(i, 1);

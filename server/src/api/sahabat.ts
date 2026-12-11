@@ -279,7 +279,7 @@ export function sahabatCatatan(db: Db, now = new Date()) {
   }));
 
   const notes: Record<string, string> = {
-    rugcheck: 'No key, about 1 call per second, cached per mint.',
+    rugcheck: 'No key, about 1 call per second, cached per mint. Also the holder source when no own RPC answers.',
     solana_tracker: `Only score-lane candidates that pass every gate; budget of ${Number(process.env.SOLANA_TRACKER_MONTHLY_BUDGET ?? 2_500)} per month.`,
     monid: `X narrative, recorded only and never a gate; budget of ${Number(process.env.MONID_DAILY_BUDGET ?? 20)} calls per day.`,
   };
