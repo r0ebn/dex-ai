@@ -29,14 +29,12 @@ import {
 import { consumeExportTicket, issueExportTicket, secretKeyBase58 } from '../wallet/export.js';
 import {
   activeWallet,
-  authorizeLive,
   createWalletRow,
   markVerified,
   revokeLive,
   startVerification,
   walletView,
 } from '../wallet/store.js';
-import { LIVE_AUTHORIZATION_PHRASE, evaluateLiveGates } from '../wallet/live-gates.js';
 import type { TradingSigner } from '../wallet/signer.js';
 import type { JupiterSwapClient } from '../execution/jupiter-swap.js';
 import type { SolanaTransport } from '../execution/solana-rpc.js';
@@ -46,6 +44,11 @@ import { devFeeConfig, devFeeDisclosure, verifyFeeAccount } from '../execution/d
 import { gasReserveSol } from '../execution/sol.js';
 import { getPriceSource, type PriceSource } from '../market-data/price-source.js';
 import { rateLimit } from '../lib/security.js';
+import { setSetting } from '../db/seed.js';
+import { paperRunState } from '../trading/paper-session.js';
+import { activeLiveSession, liveStatePayload, startLiveSession, stopLiveSession, tradingMode, LiveControlError, recordLiveEvent } from '../trading/live-session.js';
+import type { LiveEngine } from '../execution/live-engine.js';
+import { emergencyStop } from '../safety/emergency.js';
 
 export interface TradingDeps {
   db: Db;
@@ -55,6 +58,9 @@ export interface TradingDeps {
   transport: SolanaTransport;
   /** Jupiter prices for the wallet overview; injectable for offline tests. */
   prices?: PriceSource;
+  liveEngine?: LiveEngine;
+  /** Owner sign-in on? When off (default), wallet import asks no owner password. */
+  ownerAuth?: boolean;
 }
 
 const CHALLENGE_TTL_MS = 10 * 60_000;
@@ -87,7 +93,7 @@ function walletPassphrase(req: Request): string | null {
 const importSchema = z.object({
   privateKey: z.string().min(1).max(2_000),
   /** Owner re-authentication, the same bar as exporting a key. */
-  passphrase: z.string().min(1).max(200),
+  passphrase: z.string().max(200).optional(),
   walletPassphrase: z.string().max(200).optional(),
   label: z.string().max(60).optional(),
   /** Required, exact, when a wallet already exists: replacing is a typed decision. */
@@ -104,7 +110,7 @@ function settingsForExecution(db: Db) {
   };
 }
 
-export function createTradingRouter({ db, logger, signer, jupiter, transport, prices }: TradingDeps): express.Router {
+export function createTradingRouter({ db, logger, signer, jupiter, transport, prices, liveEngine, ownerAuth = false }: TradingDeps): express.Router {
   const priceSource = prices ?? getPriceSource();
   const router = express.Router();
   // Wallet auth and live execution are the most sensitive endpoints: throttle them.
@@ -183,10 +189,10 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
     }
     const parsed = importSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({ error: 'bad_request', message: 'A private key and your owner passphrase are required.' });
+      res.status(400).json({ error: 'bad_request', message: 'A private key is required.' });
       return;
     }
-    if (!verifyOwnerPassphrase(db, parsed.data.passphrase)) {
+    if (ownerAuth && !verifyOwnerPassphrase(db, parsed.data.passphrase ?? '')) {
       recordLoginAttempt(db, ip, false);
       audit(db, 'Wallet import refused: wrong owner passphrase', { ip });
       res.status(403).json({ error: 'reauth_failed', message: 'Incorrect owner passphrase. Nothing was imported.' });
@@ -241,7 +247,7 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
         wallet: walletView(row),
         format: imported.format,
         replaced: existing ? existing.address : null,
-        note: 'Imported and encrypted on this machine. The signer is locked; unlock it with the wallet passphrase, then verify control before any live gate can pass.',
+        note: 'Imported and encrypted on this machine. You will type the wallet password once more when you start live trading — that is the only other time it is asked.',
       });
     } finally {
       zeroBuffer(imported.seed);
@@ -338,7 +344,7 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
         checkedAt: check?.checkedAt ?? null,
         disclosure: devFeeDisclosure(config),
       },
-      gates: { ...evaluateLiveGates(db), phrase: LIVE_AUTHORIZATION_PHRASE },
+      liveSession: liveStatePayload(db).session,
       live: {
         positions,
         positionsUsd,
@@ -465,6 +471,10 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
       });
       return;
     }
+    if (!res.locals.owner) {
+      res.status(403).json({ error: 'export_needs_owner_auth', message: 'Private-key export is only available with owner sign-in on (OWNER_AUTH_ENABLED=true). With sign-in off, the key never leaves this machine through the dashboard.' });
+      return;
+    }
     if (!verifyOwnerPassphrase(db, parsed.data.passphrase)) {
       recordLoginAttempt(db, ip, false);
       audit(db, 'Wallet export refused: wrong owner passphrase', { ip, wallet: wallet.address });
@@ -498,7 +508,11 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
       res.status(400).json({ error: 'bad_request', message: 'A ticket is required.' });
       return;
     }
-    const session = res.locals.owner as OwnerSession;
+    const session = res.locals.owner as OwnerSession | undefined;
+    if (!session) {
+      res.status(403).json({ error: 'export_needs_owner_auth', message: 'Private-key export is only available with owner sign-in on.' });
+      return;
+    }
     const consumed = consumeExportTicket(db, {
       ticket: parsed.data.ticket,
       walletId: wallet.id,
@@ -565,37 +579,143 @@ export function createTradingRouter({ db, logger, signer, jupiter, transport, pr
     }
   });
 
-  router.get('/live/gates', (_req, res) => {
-    const settings = getSettings(db);
+  // --- The one big switch, and the live session behind it -------------------
+  router.get('/mode', (_req, res) => {
     res.json({
-      ...evaluateLiveGates(db),
-      phrase: LIVE_AUTHORIZATION_PHRASE,
-      liveTradingEnabled: settings.live_trading_enabled === true,
-      tradingMode: String(settings.trading_mode ?? 'paper'),
+      mode: tradingMode(db),
+      paperRunning: paperRunState(db) === 'running',
+      liveRunning: activeLiveSession(db) !== null,
+      paused: getSettings(db).system_paused === true,
       wallet: activeWallet(db) ? walletView(activeWallet(db)!) : null,
     });
   });
 
-  router.post('/live/authorize', authLimit, (req, res) => {
-    const phrase = typeof req.body?.phrase === 'string' ? req.body.phrase.trim().toUpperCase() : '';
-    if (phrase !== LIVE_AUTHORIZATION_PHRASE) {
-      res.status(400).json({ error: 'phrase_mismatch', message: `Type exactly: ${LIVE_AUTHORIZATION_PHRASE}` });
+  router.post('/mode', (req, res) => {
+    const mode = req.body?.mode;
+    if (mode !== 'paper' && mode !== 'live') {
+      res.status(400).json({ error: 'bad_mode', message: 'mode must be "paper" or "live"' });
+      return;
+    }
+    if (paperRunState(db) === 'running' || activeLiveSession(db)) {
+      res.status(409).json({ error: 'session_running', message: 'A session is running. Stop it first, then flip the switch — paper and live never run at the same time.' });
+      return;
+    }
+    setSetting(db, 'trading_mode', mode);
+    if (mode === 'paper') setSetting(db, 'live_trading_enabled', false);
+    logger.info('trading', `Dashboard mode switched to ${mode.toUpperCase()}`);
+    res.json({ mode, paperRunning: false, liveRunning: false });
+  });
+
+  router.get('/live/state', (_req, res) => {
+    res.json({ ...liveStatePayload(db), walletUnlocked: signer.status().unlocked, engineWired: Boolean(liveEngine) });
+  });
+
+  const liveStartSchema = z.object({
+    budgetSol: z.number().positive().max(100_000),
+    strategyKeys: z.array(z.string()).max(10).optional(),
+    strategySettings: z.record(z.string(), z.unknown()).optional(),
+    walletPassphrase: z.string().min(1).max(200),
+    /** The dashboard's one clear real-money confirmation, restated by the client. */
+    confirmed: z.literal(true),
+  });
+
+  /**
+   * Start real live trading. The whole bar: a wallet, its password typed now,
+   * a SOL budget the wallet covers (gas reserve aside), and the confirmed
+   * real-money ticket. Reconciliation runs before the first scan can buy, so
+   * uncertain orders from an earlier session are settled against the chain.
+   */
+  router.post('/live/start', authLimit, async (req, res) => {
+    const parsed = liveStartSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'bad_request', message: 'A confirmed live ticket with a SOL budget is required.', issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
       return;
     }
     const wallet = activeWallet(db);
-    if (!wallet || !wallet.verified_at) {
-      res.status(409).json({ error: 'wallet_not_verified', message: 'Verify the trading wallet before authorizing live mode.' });
+    if (!wallet) {
+      res.status(409).json({ error: 'no_wallet', message: 'Create or import a trading wallet first.' });
       return;
     }
-    authorizeLive(db, { walletAddress: wallet.address, phrase });
-    logger.warn('wallet', `Live trading authorized for ${wallet.address}`);
-    res.json({ authorized: true, gates: evaluateLiveGates(db) });
+    if (!liveEngine) {
+      res.status(503).json({ error: 'engine_unwired', message: 'The live engine is not wired in this process; nothing was started.' });
+      return;
+    }
+    const typed = parsed.data.walletPassphrase || undefined;
+    const unlocked = signer.unlock(typed);
+    if (!unlocked.ok) {
+      res.status(403).json({
+        error: unlocked.reason ?? 'unlock_failed',
+        message: unlocked.reason === 'WRONG_PASSPHRASE'
+          ? 'That wallet password does not open this wallet. Nothing was started.'
+          : 'Type the wallet password you chose when this wallet was created or imported.',
+      });
+      return;
+    }
+    try {
+      const [lamports, solPrice] = await Promise.all([
+        transport.getBalance(wallet.address),
+        priceSource.solPriceUsd().catch(() => null),
+      ]);
+      if (!solPrice || !(solPrice.priceUsd > 0) || solPrice.stale) {
+        signer.lock();
+        res.status(503).json({ error: 'no_sol_price', message: 'Jupiter cannot price SOL freshly right now, so the ticket cannot be sized. Nothing was started.' });
+        return;
+      }
+      const session = startLiveSession(db, {
+        budgetSol: parsed.data.budgetSol,
+        strategyKeys: parsed.data.strategyKeys,
+        strategySettings: parsed.data.strategySettings,
+        walletAddress: wallet.address,
+        balanceLamports: BigInt(Math.floor(lamports)),
+        solPriceUsd: solPrice.priceUsd,
+      });
+      const reconcile = await liveEngine.reconcile('session_start').catch((err: unknown) => ({ warnings: [String(err)] }));
+      logger.warn('live', `LIVE session ${session.id} started: ${parsed.data.budgetSol} SOL budget, wallet ${wallet.address}`);
+      audit(db, 'Live session started', { session: session.id, budgetSol: parsed.data.budgetSol, wallet: wallet.address });
+      res.status(201).json({ ok: true, state: liveStatePayload(db), reconcile });
+    } catch (err) {
+      signer.lock();
+      if (err instanceof LiveControlError) {
+        res.status(err.status).json({ error: err.code, message: err.message });
+        return;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(400).json({ error: 'live_start_failed', message });
+    }
   });
 
-  router.post('/live/revoke', (_req, res) => {
-    revokeLive(db);
-    logger.warn('wallet', 'Live authorization revoked');
-    res.json({ revoked: true, gates: evaluateLiveGates(db) });
+  router.post('/live/stop', (_req, res) => {
+    const result = stopLiveSession(db, { reason: 'owner_stop' });
+    signer.lock();
+    logger.warn('live', 'Live session stopped by the owner; wallet locked', { openPositions: result.openPositions });
+    res.json({
+      ok: true, alreadyStopped: result.alreadyStopped, openPositions: result.openPositions,
+      note: result.openPositions
+        ? `${result.openPositions} live position(s) stay open on chain, untouched. Their exits run again inside the next live session, or sell them yourself from your wallet app.`
+        : 'No live positions are open.',
+      state: liveStatePayload(db),
+    });
+  });
+
+  /** One tap, everything frozen: session stopped, engine paused, wallet locked. Never force-sells. */
+  router.post('/live/emergency-stop', async (_req, res) => {
+    const result = stopLiveSession(db, { reason: 'emergency_stop' });
+    signer.lock();
+    const frozen = await emergencyStop({ db, logger }, { actor: 'dashboard', reason: 'Live emergency stop' });
+    recordLiveEvent(db, result.session?.id ?? null, 'emergency_stop', { openPositions: result.openPositions });
+    res.json({
+      ok: true, paused: frozen.paused, openPositions: result.openPositions,
+      note: 'Frozen: no hunting, no signing, wallet locked. Open live positions were NOT force-sold — they stay on chain until you decide.',
+      state: liveStatePayload(db),
+    });
+  });
+
+  router.post('/live/reconcile', authLimit, async (_req, res) => {
+    if (!liveEngine) {
+      res.status(503).json({ error: 'engine_unwired' });
+      return;
+    }
+    res.json({ ok: true, reconcile: await liveEngine.reconcile('manual'), state: liveStatePayload(db) });
   });
 
   router.get('/live/orders', (req, res) => {

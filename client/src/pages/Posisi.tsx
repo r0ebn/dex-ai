@@ -5,9 +5,25 @@ import { MesinBelumTerhubung } from '../components/SahabatLayout';
 import { PositionCard } from '../components/PositionCard';
 import { HunterCore } from '../components/HunterCore';
 import { hasil } from '../lib/sahabat';
+import { useMode } from '../hooks/useMode';
+import { LivePositions, useLive } from '../components/Live';
 
 export function Posisi() {
+  const { mode } = useMode();
   const { home } = useHome();
+  const { live } = useLive();
+  if (mode === 'live') {
+    return (
+      <div className="sb-page">
+        <section>
+          <p className="sb-greet sb-greet--live">Live positions · real money</p>
+          <h1 className="sb-sentence">{live?.openPositions.length ? `${live.openPositions.length} live position(s) under watch.` : 'Nothing is being held live right now.'}</h1>
+          <p className="sb-sub">Only real SOL positions live here. Paper positions are on the other side of the switch, untouched.</p>
+        </section>
+        {live ? <LivePositions live={live} /> : <MesinBelumTerhubung />}
+      </div>
+    );
+  }
   if (!home) return <div className="sb-page"><MesinBelumTerhubung /></div>;
   const total = home.positions.reduce((n, p) => n + (p.pnlUsd ?? 0), 0);
 

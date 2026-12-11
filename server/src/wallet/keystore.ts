@@ -3,7 +3,7 @@
  *
  * AES-256-GCM with a scrypt-derived key. The stored blob is self-describing so parameters can be
  * raised later without invalidating existing wallets. The passphrase comes from the server
- * environment, never from an HTTP request, and is never written to the database or logs.
+ * environment (Vault), never from an HTTP request, and is never written to the database or logs.
  */
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { SEED_BYTES } from './keys.js';

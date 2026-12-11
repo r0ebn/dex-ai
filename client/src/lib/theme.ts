@@ -1,5 +1,5 @@
 /**
- * One theme — Azure Daydream — in two lights (design decision).
+ * One theme — Azure Daydream — in two lights (the owner's order, 11 Dec 2026).
  * The old picker (Sahabat Lunar Shrine, Neo Rain City, Moon Shrine, Starlight
  * Coast, Midnight Room, Senja Sky) is gone, shrine artwork and sakura with it.
  *
@@ -74,7 +74,7 @@ export function nextTheme(current: Theme): Theme {
 
 /**
  * What the header switch says. It names the ACTION, never a bare mode:
- * "Day mode" while the sky is dark read like a status and confused people
+ * "Day mode" while the sky is dark read like a status and confused the owner
  * (11 Dec 2026). "Switch to day" cannot be misread, and the icon always
  * matches where the click will take you.
  */

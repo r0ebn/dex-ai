@@ -65,8 +65,11 @@ refunds). Sell: exactly the quoted token amount left, SOL received (delta + netw
 including wSOL rent refund) positive and at least threshold. Pool fees, slippage and any developer
 fee are inside the amounts; only the actual network fee is added in the ledger. Token decimals are
 honoured both directions. The signer allows exactly one System Program instruction: a positive
-Transfer from the trading wallet to its own derived wSOL ATA. Live gates are unchanged (fresh
-security run, 14 paper days, minimum 10 fills, verified wallet, authorization phrase).
+Transfer from the trading wallet to its own derived wSOL ATA. (Superseded since this was
+written: the eligibility gates — security run, 14 paper days, authorization phrase — were
+removed from the user's path. Live now starts from the dashboard switch, a SOL ticket, one
+real-money confirmation and the wallet password; the custody and signer mechanics here stand.
+See `docs/LIVE-TEST.md`.)
 
 Not yet empirically proven: the exact transaction shape Jupiter returns for
 `wrapAndUnwrapSol:true`. If it differs from ATA-create + own-wSOL transfer + sync/close, the signer

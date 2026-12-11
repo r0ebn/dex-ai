@@ -121,35 +121,16 @@ describe('wallet HTTP API', () => {
   });
 });
 
-describe('live gates and authorization over HTTP', () => {
-  it('reports every gate open-but-unmet on a fresh database', async () => {
+describe('the gates are gone over HTTP too', () => {
+  it('has no gates or authorization-phrase endpoints, and live state answers plainly', async () => {
     const { app } = makeApp();
-    const res = await request(app).get('/api/live/gates').expect(200);
-    expect(res.body.allMet).toBe(false);
-    expect(res.body.missing.sort()).toEqual(['owner', 'paper', 'security', 'wallet']);
-    expect(res.body.phrase).toBe('I AUTHORIZE LIVE TRADING');
-    expect(res.body.liveTradingEnabled).toBe(false);
-  });
-
-  it('rejects a wrong phrase and refuses authorization before the wallet is verified', async () => {
-    process.env.WALLET_PASSPHRASE = PASSPHRASE;
-    const { app } = makeApp();
-    await request(app).post('/api/wallet').send({}).expect(201);
-
-    const wrong = await request(app).post('/api/live/authorize').send({ phrase: 'let me trade' }).expect(400);
-    expect(wrong.body.error).toBe('phrase_mismatch');
-
-    const unverified = await request(app).post('/api/live/authorize').send({ phrase: 'i authorize live trading' }).expect(409);
-    expect(unverified.body.error).toBe('wallet_not_verified');
-    expect(resLiveAuthorizationCount(db)).toBe(0);
+    await request(app).get('/api/live/gates').expect(404);
+    await request(app).post('/api/live/authorize').send({ phrase: 'I AUTHORIZE LIVE TRADING' }).expect(404);
+    const res = await request(app).get('/api/live/state').expect(200);
+    expect(res.body.status).toBe('stopped');
+    expect(res.body.session).toBeNull();
   });
 });
-
-function resLiveAuthorizationCount(database: Db): number {
-  const table = database.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'live_authorizations'`).get();
-  if (!table) return 0;
-  return (database.prepare('SELECT COUNT(*) AS n FROM live_authorizations').get() as { n: number }).n;
-}
 
 describe('rehearsal HTTP endpoint', () => {
   it('validates the request body at the boundary', async () => {

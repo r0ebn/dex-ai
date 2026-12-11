@@ -231,7 +231,7 @@ describe('Brain (baca-saja)', () => {
     const db = seeded();
     const before = db.prepare(`SELECT (SELECT COUNT(*) FROM ai_decisions) AS d, (SELECT COUNT(*) FROM positions) AS p, (SELECT COUNT(*) FROM shadow_candidates) AS s`).get();
     const market = { stats: () => ({ cachedEntries: 0, rateLimitAvailable: 100 }) } as unknown as DexScreenerClient;
-    const locked = createApp({ db, market, logger: quietLogger, chart: null });
+    const locked = createApp({ db, market, logger: quietLogger, chart: null, ownerAuth: true });
     await request(locked).get('/api/sahabat/brain').expect(401);
     const app = authedApp({ db, market, logger: quietLogger, chart: null });
     const res = await request(app).get('/api/sahabat/brain').expect(200);

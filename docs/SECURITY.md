@@ -1,5 +1,15 @@
 # Security model
 
+> **11 Dec 2026 — the simple product supersedes parts of this document.** The four eligibility
+> gates (14 paper days, security run, wallet verification ceremony, typed authorization phrase)
+> and the default owner sign-in were removed from the user's path. Live trading is a dashboard
+> switch plus a session ticket in SOL, one clear real-money confirmation, and the wallet password
+> typed at start. What remains, quietly: encrypted keystore (scrypt + AES-256-GCM), the narrow
+> Jupiter-only signer, gas reserve, idempotency with uncertain orders blocking retries until
+> reconciliation, cross-site write rejection, loopback by default with a loud warning when exposed,
+> and optional full owner auth via `OWNER_AUTH_ENABLED=true`. First real money: `docs/LIVE-TEST.md`.
+> Sections below describing gates/sign-in are history unless they describe those remaining mechanics.
+
 Scope: the owner console, wallet custody, live execution, Telegram bot, provider inputs, safety
 controls and the HTTP surface. Single-owner, self-hosted deployment; no public sign-up.
 

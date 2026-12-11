@@ -18,6 +18,7 @@ export interface SahabatPosition {
   id: number | string;
   symbol: string;
   mint: string;
+  dexscreenerUrl?: string | null;
   /** Logo tersimpan dari scanner (tokens.image_url); null = lencana inisial. */
   imageUrl: string | null;
   strategy: string;
@@ -74,6 +75,7 @@ export interface SahabatCatatan {
     id: number | string;
     symbol: string;
     mint: string;
+    dexscreenerUrl?: string | null;
     imageUrl: string | null;
     strategy: string | null;
     strategyName: string;
@@ -239,6 +241,7 @@ export interface BrainItem {
   at: string;
   symbol: string | null;
   mint: string;
+  dexscreenerUrl?: string | null;
   imageUrl: string | null;
   strategy: string | null;
   strategyName: string | null;

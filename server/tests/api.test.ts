@@ -435,7 +435,7 @@ describe('incident hardening: probes, request ids, restart safety', () => {
 
   it('serves readiness without a session and every other route still needs one', async () => {
     const { db } = boot();
-    const open = createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent' });
+    const open = createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent', ownerAuth: true });
     await request(open).get('/api/ready').expect(200);
     const unauth = await request(open).get('/api/trades');
     expect(unauth.status).toBe(401);

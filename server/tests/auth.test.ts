@@ -8,7 +8,7 @@ import { makeDb, quietLogger, OWNER_PASSPHRASE, armSetupToken, setupOwner } from
 const market = {};
 
 function appWith(db: ReturnType<typeof makeDb>, opts: { now?: () => Date } = {}) {
-  return createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent', ...opts });
+  return createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent', ownerAuth: true, ...opts });
 }
 
 /** Every route the audit found open. None of them may answer without a session. */
@@ -20,8 +20,9 @@ const SENSITIVE: Array<[string, 'get' | 'post' | 'patch' | 'delete']> = [
   ['/api/portfolio', 'get'],
   ['/api/trades', 'get'],
   ['/api/scan', 'post'],
-  ['/api/live/gates', 'get'],
-  ['/api/live/authorize', 'post'],
+  ['/api/live/state', 'get'],
+  ['/api/live/start', 'post'],
+  ['/api/mode', 'post'],
   ['/api/safety', 'get'],
   ['/api/safety/emergency-stop', 'post'],
   ['/api/telegram/status', 'get'],

@@ -14,6 +14,8 @@ import { runP6Tick } from '../strategies/p6.js';
 import { analyseBehaviour } from '../scanner/behavior.js';
 import { normalizePair } from '../market-data/normalize.js';
 import { getPriceSource, type PriceSource } from '../market-data/price-source.js';
+import type { LiveEngine } from '../execution/live-engine.js';
+import { activeLiveSession } from '../trading/live-session.js';
 
 /** The reason a position was closed, in the words a notification reader expects. */
 export function exitLabel(reason: ExitReason | string): string {
@@ -81,6 +83,7 @@ export function createScheduler({
   telegram,
   chart,
   prices,
+  liveEngine,
 }: {
   db: Db;
   market: DexScreenerClient;
@@ -90,6 +93,8 @@ export function createScheduler({
   chart?: ChartAnnotator | null;
   /** Primary price source for position marks; `null` keeps DexScreener marks (tests). */
   prices?: PriceSource | null;
+  /** Real-money loop; absent means a live session can never execute (tests, safety). */
+  liveEngine?: LiveEngine;
 }): Scheduler {
   let timer: NodeJS.Timeout | null = null;
   let stopped = false;
@@ -108,7 +113,7 @@ export function createScheduler({
     try {
       const open = db.prepare(
         `SELECT id, token_mint, pair_address FROM positions
-         WHERE state = 'open' AND mode = 'paper'`,
+         WHERE state = 'open' AND mode IN ('paper', 'live')`,
       ).all() as { id: number; token_mint: string; pair_address: string }[];
 
       if (open.length === 0) return;
@@ -135,7 +140,7 @@ export function createScheduler({
          SET last_price = ?, last_checked_at = ?,
              last_liquidity_usd = COALESCE(?, last_liquidity_usd)
          WHERE id = ? AND token_mint = ? AND pair_address = ?
-           AND state = 'open' AND mode = 'paper'`,
+           AND state = 'open' AND mode IN ('paper', 'live')`,
       );
       const at = new Date().toISOString();
       const freshMarks = new Map<string, MarketMark>();
@@ -167,7 +172,10 @@ export function createScheduler({
         }
       });
       persist();
-      if (freshMarks.size > 0) await manage(freshMarks);
+      if (freshMarks.size > 0) {
+        await manage(freshMarks);
+        await manageLive(freshMarks);
+      }
     } catch (err) {
       logger.warn('portfolio', 'Independent price refresh failed', { error: String(err) });
     } finally {
@@ -237,7 +245,7 @@ export function createScheduler({
       p6Timer = null;
       if (stopped) return;
       try {
-        await runP6Tick({ db, market, logger, notify });
+        await runP6Tick({ db, market, logger, notify, liveBuy: liveEngine ? (c) => liveEngine.buy(c) : undefined });
       } catch (err) {
         logger.warn('p6', 'P6 loop error', { error: String(err) });
       }
@@ -285,6 +293,30 @@ export function createScheduler({
     }
   };
 
+  // Live exits ride the same 10-second marks as paper; the engine itself is a
+  // quiet no-op unless a live session is running with the wallet unlocked.
+  const manageLive = async (marks?: Map<string, MarketMark>) => {
+    if (!liveEngine || !activeLiveSession(db)) return;
+    try {
+      const result = await liveEngine.manageExits(marks);
+      for (const e of result.errors) logger.warn('live', e);
+    } catch (err) {
+      logger.error('live', 'Live exit management failed', { error: String(err) });
+    }
+  };
+
+  let lastLiveReconcile = 0;
+  const maybeReconcileLive = async () => {
+    if (!liveEngine || !activeLiveSession(db)) return;
+    if (Date.now() - lastLiveReconcile < 5 * 60_000) return;
+    lastLiveReconcile = Date.now();
+    try {
+      await liveEngine.reconcile('rhythm');
+    } catch (err) {
+      logger.warn('live', 'Live reconciliation failed; uncertain orders keep blocking retries', { error: String(err) });
+    }
+  };
+
   const evaluateSafety = () => {
     const evaluation = evaluateBreakers({ db, logger });
     for (const trip of evaluation.tripped) {
@@ -304,7 +336,7 @@ export function createScheduler({
     running = true;
     try {
       if (!isScanning()) {
-        const result = await runScan({ db, market, logger, chart, notify });
+        const result = await runScan({ db, market, logger, chart, notify, liveBuy: liveEngine ? (c) => liveEngine.buy(c) : undefined });
         if (result.skipped) {
           if (result.skipReason && !result.skipReason.startsWith('System paused')) {
             notify('scan', `Scan skipped: ${result.skipReason}`);
@@ -337,6 +369,8 @@ export function createScheduler({
     } finally {
       try {
         await manage();
+        await manageLive();
+        await maybeReconcileLive();
         evaluateSafety();
         snapshotEquity(db);
         rollupDaily(db);

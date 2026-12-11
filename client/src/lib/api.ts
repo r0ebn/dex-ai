@@ -409,7 +409,7 @@ export interface WalletOverview {
     bps: number; percent: number; wallet: string; feeAccount: string;
     active: boolean; reason: string; checkedAt: string | null; disclosure: string;
   };
-  gates: LiveGates;
+  liveSession: LiveSessionView | null;
   live: {
     positions: {
       id: number; mint: string; symbol: string | null; openedAt: string;
@@ -421,6 +421,31 @@ export interface WalletOverview {
     realizedPnlUsd: number; liveTradingEnabled: boolean; tradingMode: string;
   };
 }
+
+export interface LiveSessionView {
+  id: string; status: string; startedAt: string; stoppedAt: string | null; stopReason: string | null;
+  walletAddress: string; budgetSol: number | null; startingSol: number | null; solPriceUsdAtStart: number | null;
+  strategies: { key: string; name: string; settings?: Record<string, number> }[];
+  lastReconciledAt: string | null; reconcile: Record<string, unknown> | null;
+}
+export interface LivePositionView {
+  id: number; state: string; sessionId: string | null; mint: string; pairAddress: string | null; pairUrl: string | null;
+  symbol: string; imageUrl: string | null; strategy: string | null; lane: string | null; openedAt: string;
+  closedAt: string | null; entryUsd: number; entrySol: number | null; costBasisUsd: number; qtyRemaining: number;
+  priceUsd: number | null; valueUsd: number | null; pnlUsd: number | null; realizedPnlUsd: number;
+  takeProfitPct: number; stopLossPct: number; trailingPct: number; exitReason: string | null; notes: string | null;
+}
+export interface LiveState {
+  mode: 'paper' | 'live'; status: 'running' | 'stopped';
+  session: LiveSessionView | null; lastSession: LiveSessionView | null; sessions: LiveSessionView[];
+  openPositions: LivePositionView[]; closedPositions: LivePositionView[];
+  trades: { id: number; sessionId: string | null; mint: string; symbol: string | null; side: string; executedAt: string;
+    amountUsd: number; sol: number | null; netPnlUsd: number | null; strategy: string | null; signature: string | null }[];
+  uncertainOrders: { id: number; createdAt: string; mint: string; side: string; status: string; signature: string | null; error: string | null }[];
+  events: { id: number; at: string; action: string; detail: Record<string, unknown> | null }[];
+  walletUnlocked: boolean; engineWired: boolean;
+}
+export interface ModeState { mode: 'paper' | 'live'; paperRunning: boolean; liveRunning: boolean; paused?: boolean; wallet?: WalletView | null }
 
 export interface LiveOrder {
   id: number;
@@ -700,6 +725,7 @@ export interface AuthSession {
   expiresAt: string | null;
   /** First-run setup needs a one-time token from the server host; false when none is armed. */
   setupLocked?: boolean;
+  authEnabled?: boolean;
 }
 
 export const auth = {
@@ -1044,7 +1070,7 @@ export const api = {
   createWallet: (label: string, walletPassphrase?: string) =>
     request<{ wallet: WalletView }>('/wallet', { method: 'POST', body: JSON.stringify({ label, walletPassphrase }) }),
   walletOverview: () => request<WalletOverview>('/wallet/overview'),
-  importWallet: (input: { privateKey: string; passphrase: string; walletPassphrase?: string; replaceAddress?: string }) =>
+  importWallet: (input: { privateKey: string; passphrase?: string; walletPassphrase?: string; replaceAddress?: string }) =>
     request<{ wallet: WalletView; format: string; replaced: string | null; note: string }>('/wallet/import', {
       method: 'POST',
       body: JSON.stringify(input),
@@ -1068,10 +1094,14 @@ export const api = {
       body: JSON.stringify({ ticket }),
     }),
   walletBalance: () => request<{ address: string; lamports: number; sol: number; checkedAt: string }>('/wallet/balance'),
-  liveGates: () => request<LiveGates>('/live/gates'),
-  authorizeLive: (phrase: string) =>
-    request<{ authorized: boolean; gates: LiveGates }>('/live/authorize', { method: 'POST', body: JSON.stringify({ phrase }) }),
-  revokeLive: () => request<{ revoked: boolean; gates: LiveGates }>('/live/revoke', { method: 'POST' }),
+  mode: () => request<ModeState>('/mode'),
+  setMode: (mode: 'paper' | 'live') => request<ModeState>('/mode', { method: 'POST', body: JSON.stringify({ mode }) }),
+  liveState: () => request<LiveState>('/live/state'),
+  startLive: (input: { budgetSol: number; strategyKeys: string[]; strategySettings: Record<string, Record<string, number>>; walletPassphrase?: string; confirmed: true }) =>
+    request<{ ok: boolean; state: LiveState; reconcile: Record<string, unknown> }>('/live/start', { method: 'POST', body: JSON.stringify(input) }),
+  stopLive: () => request<{ ok: boolean; note: string; openPositions: number; state: LiveState }>('/live/stop', { method: 'POST' }),
+  liveEmergencyStop: () => request<{ ok: boolean; note: string; openPositions: number; state: LiveState }>('/live/emergency-stop', { method: 'POST' }),
+  liveReconcile: () => request<{ ok: boolean; reconcile: Record<string, unknown>; state: LiveState }>('/live/reconcile', { method: 'POST' }),
   liveOrders: (limit = 25) => request<{ orders: LiveOrder[] }>(`/live/orders?limit=${limit}`),
   rehearse: (input: { tokenMint: string; amountUsd: number; decimals?: number; side?: 'buy' | 'sell'; tokenAmount?: number }) =>
     request<RehearsalResult>('/execution/rehearse', { method: 'POST', body: JSON.stringify(input) }),

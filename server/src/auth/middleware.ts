@@ -21,6 +21,10 @@ export interface OwnerGateOptions {
   logger: Logger;
   now?: () => Date;
   idleMs?: number;
+  /** False (the default product shape): no sign-in at all. Cross-site write
+   *  rejection still runs, so a random website in the owner's browser cannot
+   *  POST to the loopback dashboard behind their back. */
+  enabled?: boolean;
 }
 
 export function parseCookies(header: string | undefined): Record<string, string> {
@@ -57,11 +61,35 @@ export function csrfHeader(req: Request): string | undefined {
   return Array.isArray(raw) ? raw[0] : raw;
 }
 
-export function ownerAuth({ db, logger, now, idleMs }: OwnerGateOptions) {
+/** True when a write came from this application (or a non-browser client with no Origin). */
+export function sameSiteWrite(req: Request): boolean {
+  const site = req.headers['sec-fetch-site'];
+  if (typeof site === 'string' && site === 'cross-site') return false;
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.length > 0) {
+    const forwarded = req.headers['x-forwarded-host'];
+    const expectedHost = (typeof forwarded === 'string' ? (forwarded.split(',')[0] ?? '') : '').trim() || req.headers.host;
+    try { return new URL(origin).host === expectedHost; } catch { return false; }
+  }
+  return true;
+}
+
+export function ownerAuth({ db, logger, now, idleMs, enabled = true }: OwnerGateOptions) {
   return function ownerGate(req: Request, res: Response, next: NextFunction): void {
     const at = (): Date => (now ? now() : new Date());
     const path = req.path.replace(/\/+$/, '') || '/';
     if (PUBLIC_API_PATHS.has(path) || path === '/auth' || path.startsWith('/auth/')) {
+      next();
+      return;
+    }
+
+    if (!enabled) {
+      if (UNSAFE.has(req.method) && !sameSiteWrite(req)) {
+        logger.warn('auth', 'Rejected cross-site write (owner auth off)', { path: req.path, origin: req.headers.origin ?? null });
+        res.status(403).json({ error: 'csrf_failed', message: 'Cross-site requests are not accepted' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
       next();
       return;
     }

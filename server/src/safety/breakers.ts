@@ -74,7 +74,7 @@ export interface TradingBlock {
 
 /**
  * Breakers that may still veto new risk (DEX AI 2.0): the technical guards only.
- * Trading breakers were removed from the default design because positions already carry stop losses:
+ * The owner removed the trading breakers on 11 Dec 2026 ("kita sudah punya SL"):
  * daily_loss and drawdown rows may still exist in an old database, and are still
  * listed, but they never block a trade again and are never tripped automatically.
  * Per-position stop losses, the behaviour brakes and the manual emergency stop

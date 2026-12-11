@@ -3,12 +3,17 @@ import { request } from '../lib/api';
 import { alasanKeluar, angka, hariJam, hasil, kelasJalur, persen, type SahabatCatatan } from '../lib/sahabat';
 import { CoinLogo } from '../components/CoinLogo';
 import { HunterCore } from '../components/HunterCore';
+import { TokenLink } from '../components/TokenLink';
+import { useMode } from '../hooks/useMode';
+import { LiveJournal, useLive } from '../components/Live';
 
 const nada = (v: number) => (v === 0 ? 'sb-flat' : v > 0 ? 'sb-up' : 'sb-down');
 /** winRate boleh datang sebagai 0,42 atau 42; dua-duanya dibaca sama. */
 const persenMenang = (v: number) => `${angka(v <= 1 ? v * 100 : v)}%`;
 
 export function Catatan() {
+  const { mode } = useMode();
+  const { live } = useLive();
   const [data, setData] = useState<SahabatCatatan | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
 
@@ -29,6 +34,17 @@ export function Catatan() {
     return () => { window.clearInterval(t); window.removeEventListener('focus', bangun); };
   }, [ambil]);
 
+  if (mode === 'live') {
+    return (
+      <div className="sb-page">
+        <section>
+          <p className="sb-greet sb-greet--live">Live journal · real money</p>
+          <h1 className="sb-sentence">The real-money book, kept apart from practice.</h1>
+        </section>
+        {live ? <LiveJournal live={live} /> : <p className="sb-notice">Reaching the engine…</p>}
+      </div>
+    );
+  }
   if (!data) {
     return (
       <div className="sb-page">
@@ -85,7 +101,7 @@ export function Catatan() {
               <div className="sb-row sb-row--coin" key={c.id} data-hunter={c.strategy ?? undefined} data-lane={c.lane ?? undefined}>
                 <CoinLogo symbol={c.symbol} mint={c.mint} imageUrl={c.imageUrl} size={40} />
                 <div className="sb-grow">
-                  <b>{c.symbol}</b>{' '}
+                  <b><TokenLink url={c.dexscreenerUrl} symbol={c.symbol} /></b>{' '}
                   {c.laneLabel ? <span className={`sb-chip ${kelasJalur(c.lane)}`}>{c.lane === 'p6' ? '⚡ ' : c.lane === 'istimewa' ? '★ ' : ''}{c.laneLabel}</span> : null}{' '}
                   <span className="sb-muted">· <b className="sb-hunter-name">{c.strategyName}</b> · {hariJam(c.closedAt)}</span>
                   <div className="sb-muted" style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{c.story}</div>

@@ -27,6 +27,8 @@ import { equityState } from '../portfolio/accounting.js';
 import { activeSessionId } from '../trading/paper-session.js';
 import { tradingBlock } from '../safety/breakers.js';
 import { createJupiterClient, type JupiterClient } from '../execution/jupiter.js';
+import { activeLiveSession } from '../trading/live-session.js';
+import type { LiveCandidate, LiveBuyOutcome } from '../execution/live-engine.js';
 
 export interface SecurityProvider {
   (mint: string): Promise<SecurityFacts | null>;
@@ -98,6 +100,8 @@ export interface ScannerDeps {
   guards?: ScannerGuards | null;
   /** Season override for tests; absent refreshes SOL's 24 h move (15-min cache). */
   season?: Season;
+  /** Real-money buy hook. Present in production; a live session without it executes nothing. */
+  liveBuy?: (candidate: LiveCandidate) => Promise<LiveBuyOutcome>;
 }
 
 export interface ScannerGuards {
@@ -217,13 +221,8 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
     writeJobState(db, { lastScanAt: startedAt, status: 'skipped', reason: result.skipReason });
     return result;
   }
-  if (settings.trading_mode === 'live' && settings.live_trading_enabled !== true) {
-    // Defensive: inconsistent state must not lead to any action.
-    result.skipped = true;
-    result.skipReason = 'Live mode set but live trading is not authorized';
-    writeJobState(db, { lastScanAt: startedAt, status: 'skipped', reason: result.skipReason });
-    return result;
-  }
+  // Live mode with no running live session still scans (the Brain stays alive);
+  // execution below is what a running session alone can unlock.
 
   const maxTokens = Number(settings.scan_max_tokens ?? 40);
   const enrichLimit = deps.enrichLimit ?? 12;
@@ -548,8 +547,10 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
       );
     }
   }
-  const capital = buildCapitalContext(db, settings);
-  const sessionConfig = activeSessionConfig(db);
+  const liveSession = activeLiveSession(db);
+  const runKind = liveSession ? 'live' as const : 'paper' as const;
+  const capital = liveSession ? buildLiveCapitalContext(db, settings, liveSession) : buildCapitalContext(db, settings);
+  const sessionConfig = activeSessionConfig(db, runKind);
   const ticketed = (sessionConfig?.config ?? []).filter((c) => c.settings);
   // A 2.0 ticket governs slots and size; the old global caps would otherwise
   // refuse candidates the ticket explicitly has room for (15 slots vs 4).
@@ -749,7 +750,7 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
   // recorded no selection returns null and keeps its previous behaviour; a configured session
   // never places an order for an unselected strategy, and the decision is downgraded to WAIT so
   // the record states why nothing happened rather than pretending the signal was never made.
-  const sessionStrategies = activeStrategyKeys(db);
+  const sessionStrategies = activeStrategyKeys(db, runKind);
   if (sessionStrategies !== null) {
     for (let i = buyCandidates.length - 1; i >= 0; i -= 1) {
       const candidate = buyCandidates[i]!;
@@ -760,7 +761,7 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
       const label = candidate.strategyKey ?? 'unattributed';
       db.prepare('UPDATE ai_decisions SET action = ?, reasoning = ? WHERE id = ?').run(
         'WAIT',
-        `Strategy ${label} is not selected for this paper session; no order was placed. Stop the session and start a new one with this strategy selected to trade it.`,
+        `Strategy ${label} is not selected for this ${runKind} session; no order was placed. Stop the session and start a new one with this strategy selected to trade it.`,
         candidate.decisionId,
       );
       result.blocked.push(`${candidate.symbol ?? candidate.mint}: strategy ${label} not selected`);
@@ -778,10 +779,10 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
         ? { rugcheck: createRugCheckClient({ db }), tracker: createSolanaTrackerClient({ db }), narrative: createNarrativeClient({ db }) }
         : deps.guards;
     const threshold = Number(settings.buy_score_threshold ?? 72);
-    const sessionId = activeSessionId(db);
+    const sessionId = liveSession?.id ?? activeSessionId(db);
     for (let i = buyCandidates.length - 1; i >= 0; i -= 1) {
       const c = buyCandidates[i]!;
-      const ticket = ticketSettingsFor(db, c.strategyKey);
+      const ticket = ticketSettingsFor(db, c.strategyKey, runKind);
       const baseSignals: Record<string, unknown> = {
         score: c.score.total,
         scoreBand: c.score.band,
@@ -813,11 +814,11 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
         result.blocked.push(`${c.symbol ?? c.mint}: ${reason}`);
       };
 
-      if (inCooldown(lastClosedAt(db, c.mint), COOLDOWN_MINUTES.score, now())) {
+      if (inCooldown(lastClosedAt(db, c.mint, undefined, runKind), COOLDOWN_MINUTES.score, now())) {
         refuse('cooldown', `this mint was just closed; score-lane cooldown of ${COOLDOWN_MINUTES.score} minutes`, baseSignals);
         continue;
       }
-      if (ticket && sessionId && c.strategyKey && strategyOpenCount(db, sessionId, c.strategyKey) >= ticket.maxPositions) {
+      if (ticket && sessionId && c.strategyKey && strategyOpenCount(db, sessionId, c.strategyKey, runKind) >= ticket.maxPositions) {
         refuse('slot_penuh', `${c.strategyKey} slots are full (${ticket.maxPositions})`, baseSignals);
         continue;
       }
@@ -918,10 +919,32 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
     }
   }
 
-  // --- 6. Paper execution: approved BUYs become positions, once each ---------
+  // --- 6. Execution: approved BUYs become positions, once each ---------------
+  // A running live session routes the very same approved candidates to the
+  // live engine (real SOL); otherwise paper, and only in paper mode.
   const tradingMode = String(settings.trading_mode ?? 'paper');
   const breakerBlock = tradingBlock(db);
-  if (!deps.skipExecution && tradingMode === 'paper' && buyCandidates.length > 0) {
+  if (!deps.skipExecution && liveSession && buyCandidates.length > 0) {
+    if (breakerBlock.blocked) {
+      for (const c of buyCandidates) result.blocked.push(`${c.symbol ?? c.mint}: blocked by open breaker(s): ${breakerBlock.reasons.map((r) => r.key).join(', ')}`);
+    } else if (!deps.liveBuy) {
+      for (const c of buyCandidates) result.blocked.push(`${c.symbol ?? c.mint}: live session running but no live engine is wired; nothing was sent`);
+      logger.error('scanner', 'Live session running without a live engine hook; approved buys were NOT executed');
+    } else {
+      buyCandidates.sort((a, b) => b.desiredUsd - a.desiredUsd || a.mint.localeCompare(b.mint));
+      for (const c of buyCandidates) {
+        if (c.pair.priceUsd === null || c.pair.priceUsd <= 0) continue;
+        const fill = await deps.liveBuy({
+          tokenMint: c.mint, pairAddress: c.pair.pairAddress, symbol: c.symbol,
+          strategyKey: c.strategyKey, decisionId: c.decisionId, desiredUsd: c.desiredUsd,
+          expectedPrice: c.pair.priceUsd, liquidityUsd: c.pair.liquidityUsd,
+          lane: c.lane ?? null, signals: c.signals ?? null,
+        });
+        if (fill.ok) result.executed += 1;
+        else result.blocked.push(`${c.symbol ?? c.mint}: live ${fill.reason ?? 'not filled'}`);
+      }
+    }
+  } else if (!deps.skipExecution && !liveSession && tradingMode === 'paper' && buyCandidates.length > 0) {
     if (breakerBlock.blocked) {
       const keys = breakerBlock.reasons.map((r) => r.key).join(', ');
       for (const c of buyCandidates) {
@@ -980,6 +1003,32 @@ async function doScan(deps: ScannerDeps): Promise<ScanResult> {
   });
 
   return result;
+}
+
+/**
+ * Live capital as the decision engine sees it: the session budget in dollars
+ * (at the SOL price the session started on — sizing itself reprices fresh in
+ * the live engine), minus what open live positions already commit. Paper
+ * cash, positions and P&L are invisible here, and vice versa.
+ */
+function buildLiveCapitalContext(db: Db, settings: Record<string, unknown>, session: NonNullable<ReturnType<typeof activeLiveSession>>): CapitalContext {
+  const solPrice = session.sol_price_usd ?? 0;
+  const budgetUsd = (Number(session.budget_sol_lamports) / 1e9) * solPrice;
+  const open = db.prepare(`SELECT token_mint, cost_basis_usd FROM positions WHERE state = 'open' AND mode = 'live'`).all() as { token_mint: string; cost_basis_usd: number }[];
+  const invested = open.reduce((sum, o) => sum + o.cost_basis_usd, 0);
+  const today = new Date().toISOString().slice(0, 10);
+  const daily = db.prepare(`SELECT COALESCE(SUM(net_pnl_usd), 0) AS pnl FROM trades WHERE mode = 'live' AND side = 'sell' AND substr(executed_at, 1, 10) = ?`).get(today) as { pnl: number };
+  return {
+    equityUsd: budgetUsd,
+    cashUsd: Math.max(0, budgetUsd - invested),
+    reservedUsd: 0,
+    investedUsd: invested,
+    openPositions: open.length,
+    openPositionMints: open.map((o) => o.token_mint),
+    dailyPnlUsd: daily.pnl,
+    paused: settings.system_paused === true,
+    liveEnabled: true,
+  };
 }
 
 function buildCapitalContext(db: Db, settings: Record<string, unknown>): CapitalContext {

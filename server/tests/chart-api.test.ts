@@ -105,12 +105,12 @@ function seedToken(db: Db, opts: { price?: number; score?: number | null } = {})
   }
 }
 
-describe('chart API — owner gate', () => {
+describe('chart API — optional owner gate', () => {
   it('rejects an unauthenticated read with 401', async () => {
     const db = makeDb();
     seedToken(db);
     // Built without the credential-injecting wrapper: this is the missing-auth case.
-    const app = createApp({ db, market: fakeMarket(), logger: quietLogger, chart: fakeService() });
+    const app = createApp({ db, market: fakeMarket(), logger: quietLogger, chart: fakeService(), ownerAuth: true });
     await request(app).get(`/api/chart/${MINT}`).expect(401);
     await request(app).post(`/api/chart/${MINT}/analyze`).expect(401);
   });

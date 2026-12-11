@@ -39,6 +39,8 @@ import { activeSessionId, paperTradingEnabled } from '../trading/paper-session.j
 import { activeStrategyKeys, lastClosedAt, strategyOpenCount, ticketSettingsFor } from '../trading/session-strategies.js';
 import { tradingBlock } from '../safety/breakers.js';
 import { defaultSecurityProvider, type SecurityProvider } from '../scanner/scanner.js';
+import { activeLiveSession } from '../trading/live-session.js';
+import type { LiveCandidate, LiveBuyOutcome } from '../execution/live-engine.js';
 
 export const P6_RULES = {
   maxPairAgeMinutes: 6 * 60,
@@ -127,14 +129,14 @@ export function evaluateP6Entry(input: P6EntryInput): P6EntryVerdict {
 }
 
 /** Three closed P6 losses in a row pause the hunter for an hour from the last close. */
-export function p6StreakPause(db: Db, sessionId: string, now = new Date()): { paused: boolean; reason: string | null } {
+export function p6StreakPause(db: Db, sessionId: string, now = new Date(), mode: 'paper' | 'live' = 'paper'): { paused: boolean; reason: string | null } {
   const rows = db
     .prepare(
       `SELECT realized_pnl_usd, closed_at FROM positions
-        WHERE mode = 'paper' AND state = 'closed' AND strategy_key = 'p6' AND session_id = ?
+        WHERE mode = ? AND state = 'closed' AND strategy_key = 'p6' AND session_id = ?
         ORDER BY closed_at DESC LIMIT ?`,
     )
-    .all(sessionId, P6_RULES.losingStreak) as { realized_pnl_usd: number; closed_at: string }[];
+    .all(mode, sessionId, P6_RULES.losingStreak) as { realized_pnl_usd: number; closed_at: string }[];
   if (rows.length < P6_RULES.losingStreak || !rows.every((r) => r.realized_pnl_usd < 0)) return { paused: false, reason: null };
   const last = rows[0]!.closed_at;
   if (!inCooldown(last, P6_RULES.streakPauseMinutes, now)) return { paused: false, reason: null };
@@ -152,6 +154,8 @@ export interface P6Deps {
   securityProvider?: SecurityProvider;
   quote?: JupiterClient | null;
   notify?: (kind: string, text: string) => void;
+  /** Real-money buy hook; a live P6 tick without it opens nothing. */
+  liveBuy?: (candidate: LiveCandidate) => Promise<LiveBuyOutcome>;
 }
 
 export interface P6TickResult {
@@ -172,14 +176,17 @@ export async function runP6Tick(deps: P6Deps): Promise<P6TickResult> {
   if (inFlight) return idle('the previous tick is still running');
   const settings = getSettings(db);
   if (settings.system_paused === true) return idle('the system is paused');
-  if (!paperTradingEnabled(db)) return idle('no paper session is running');
-  const sessionId = activeSessionId(db);
-  const selected = activeStrategyKeys(db);
+  const liveSession = activeLiveSession(db);
+  const kind = liveSession ? 'live' as const : 'paper' as const;
+  if (!liveSession && !paperTradingEnabled(db)) return idle('no paper or live session is running');
+  if (liveSession && !deps.liveBuy) return idle('live session running but no live engine is wired');
+  const sessionId = liveSession?.id ?? activeSessionId(db);
+  const selected = activeStrategyKeys(db, kind);
   if (!sessionId || !selected?.has('p6')) return idle('P6 is not ticked in this session');
-  const ticket = ticketSettingsFor(db, 'p6');
+  const ticket = ticketSettingsFor(db, 'p6', kind);
   if (!ticket) return idle('the session has no 2.0 ticket');
-  if (strategyOpenCount(db, sessionId, 'p6') >= ticket.maxPositions) return idle('P6 slots are full');
-  const streak = p6StreakPause(db, sessionId, now());
+  if (strategyOpenCount(db, sessionId, 'p6', kind) >= ticket.maxPositions) return idle('P6 slots are full');
+  const streak = p6StreakPause(db, sessionId, now(), kind);
   if (streak.paused) return idle(streak.reason ?? 'losing-streak pause');
   const block = tradingBlock(db);
   if (block.blocked) return idle(`a technical guard is open: ${block.reasons.map((r) => r.key).join(', ')}`);
@@ -199,7 +206,7 @@ export async function runP6Tick(deps: P6Deps): Promise<P6TickResult> {
     const pairs = await market.pairsForMints([...mints].slice(0, 60));
     const at = now();
     const openMints = new Set(
-      (db.prepare(`SELECT token_mint FROM positions WHERE state = 'open' AND mode = 'paper'`).all() as { token_mint: string }[]).map((r) => r.token_mint),
+      (db.prepare(`SELECT token_mint FROM positions WHERE state = 'open' AND mode = ?`).all(kind) as { token_mint: string }[]).map((r) => r.token_mint),
     );
     const candidates: { mint: string; pair: NormalizedPair; behaviour: Behaviour }[] = [];
     for (const mint of mints) {
@@ -209,7 +216,7 @@ export async function runP6Tick(deps: P6Deps): Promise<P6TickResult> {
       if ((pair.liquidityUsd ?? 0) < P6_RULES.minLiquidityUsd) continue;
       // Cheap pre-filter before spending a candle fetch: some recent life.
       if ((pair.volM5 ?? 0) < 1_500 && (pair.volH1 ?? 0) < 15_000) continue;
-      if (inCooldown(lastClosedAt(db, mint, 'p6'), COOLDOWN_MINUTES.p6, at)) continue;
+      if (inCooldown(lastClosedAt(db, mint, 'p6', kind), COOLDOWN_MINUTES.p6, at)) continue;
       candidates.push({ mint, pair, behaviour: analyseBehaviour(pair) });
     }
     candidates.sort((a, b) => (b.pair.volM5 ?? 0) - (a.pair.volM5 ?? 0));
@@ -224,7 +231,7 @@ export async function runP6Tick(deps: P6Deps): Promise<P6TickResult> {
     const season = readSeason(db);
 
     for (const c of candidates.slice(0, P6_RULES.maxCandleFetchesPerTick)) {
-      if (strategyOpenCount(db, sessionId, 'p6') >= ticket.maxPositions) break;
+      if (strategyOpenCount(db, sessionId, 'p6', kind) >= ticket.maxPositions) break;
       result.examined += 1;
       const refuse = (code: string, reason: string, signals: Record<string, unknown>) => {
         result.refused.push({ mint: c.mint, symbol: c.pair.symbol, code });
@@ -288,25 +295,25 @@ export async function runP6Tick(deps: P6Deps): Promise<P6TickResult> {
            VALUES (?, ?, ?, ?, 'BUY', 'approved', NULL, ?, NULL, 'p6', ?, ?, 'p6-v1', 'p6', ?)`,
         )
         .run(now().toISOString(), c.mint, c.pair.pairAddress, c.pair.symbol, c.pair.priceUsd, ticket.sizeUsd, story, JSON.stringify(full));
-      const fill = await executePaperBuy(
-        { db, settings, quote: deps.quote === undefined ? createJupiterClient() : deps.quote, now },
-        {
-          tokenMint: c.mint,
-          pairAddress: c.pair.pairAddress,
-          symbol: c.pair.symbol,
-          strategyKey: 'p6',
-          decisionId: Number(decision.lastInsertRowid),
-          desiredUsd: ticket.sizeUsd,
-          expectedPrice: c.pair.priceUsd!,
-          liquidityUsd: c.pair.liquidityUsd,
-          lane: 'p6',
-          signals: full,
-        },
-      );
+      const candidate = {
+        tokenMint: c.mint,
+        pairAddress: c.pair.pairAddress,
+        symbol: c.pair.symbol,
+        strategyKey: 'p6',
+        decisionId: Number(decision.lastInsertRowid),
+        desiredUsd: ticket.sizeUsd,
+        expectedPrice: c.pair.priceUsd!,
+        liquidityUsd: c.pair.liquidityUsd,
+        lane: 'p6',
+        signals: full,
+      };
+      const fill = liveSession
+        ? await deps.liveBuy!(candidate)
+        : await executePaperBuy({ db, settings, quote: deps.quote === undefined ? createJupiterClient() : deps.quote, now }, candidate);
       if (fill.ok) {
         result.opened += 1;
         logger.info('p6', `P6 opened ${c.pair.symbol ?? c.mint}`, { positionId: fill.positionId, sizeUsd: fill.sizeUsd });
-        deps.notify?.('buy', `BUY P6 #${fill.positionId ?? '?'} ${c.pair.symbol ?? c.mint.slice(0, 6)} $${fill.sizeUsd.toFixed(2)} · PAPER`);
+        if (!liveSession) deps.notify?.('buy', `BUY P6 #${fill.positionId ?? '?'} ${c.pair.symbol ?? c.mint.slice(0, 6)} $${fill.sizeUsd.toFixed(2)} · PAPER`);
       } else {
         result.refused.push({ mint: c.mint, symbol: c.pair.symbol, code: fill.reason ?? 'tidak_terisi' });
       }

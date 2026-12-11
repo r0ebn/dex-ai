@@ -238,24 +238,23 @@ describe('the AI layer has no path to the wallet or the signer', () => {
   });
 });
 
-describe('live mode cannot be switched on from the settings route without every gate', () => {
-  it('rejects the patch and names what is missing', async () => {
+describe('live mode is the switch and a session, never a settings field', () => {
+  it('rejects a settings patch that tries to flip real money', async () => {
     const h = harness();
     const res = await request(h.app).patch('/api/settings').send({ live_trading_enabled: true }).expect(400);
-    expect(JSON.stringify(res.body)).toMatch(/live mode is locked/);
-    const settings = h.db.prepare(`SELECT value FROM settings WHERE key = 'live_trading_enabled'`).get() as { value: string };
-    expect(String(settings.value)).not.toBe('true');
+    expect(JSON.stringify(res.body)).toMatch(/POST \/live\/start/);
+    expect(getSettings(h.db).live_trading_enabled).not.toBe(true);
   });
 
-  it('accepts the switch only once all four gates are met', async () => {
+  it('the mode switch itself needs no paper period, phrase or security run', async () => {
     const h = harness();
-    meetGates(h.db, h.address);
-    const gates = await request(h.app).get('/api/live/gates').expect(200);
-    expect(gates.body.allMet).toBe(true);
-    await request(h.app).patch('/api/settings').send({ live_trading_enabled: true }).expect(200);
-    const live = getSettings(h.db);
-    expect(live.live_trading_enabled).toBe(true);
-    expect(live.trading_mode).toBe('live');
+    // makeDb starts a paper session; stop it, then the switch is free.
+    await request(h.app).post('/api/paper/stop').expect(200);
+    const res = await request(h.app).post('/api/mode').send({ mode: 'live' }).expect(200);
+    expect(res.body.mode).toBe('live');
+    expect(getSettings(h.db).trading_mode).toBe('live');
+    // Switching the dashboard alone never enables execution: only a session does.
+    expect(getSettings(h.db).live_trading_enabled).not.toBe(true);
   });
 });
 

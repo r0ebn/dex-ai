@@ -7,9 +7,10 @@ import {
 } from '../lib/sahabat';
 import { CoinLogo } from '../components/CoinLogo';
 import { HunterCore } from '../components/HunterCore';
+import { TokenLink } from '../components/TokenLink';
 
 /**
- * The brain, thinking out loud (so you can watch it work). Candidates
+ * The brain, thinking out loud (watching it work matters). Candidates
  * flow in, get filtered, and are turned away or let through — one roomy
  * thought at a time, never the old crowded table. Everything is read from
  * rows the engine already wrote (/api/sahabat/brain, read-only), refreshed
@@ -91,7 +92,7 @@ function Pikiran({ t, brain, now, baru = false }: { t: BrainItem; brain: Sahabat
       <div className="sb-thought-body">
         <div className="sb-thought-head">
           <CoinLogo symbol={t.symbol} mint={t.mint} imageUrl={t.imageUrl} size={34} />
-          <span className="sb-thought-symbol">{nama(t)}</span>
+          <span className="sb-thought-symbol"><TokenLink url={t.dexscreenerUrl} symbol={nama(t)} /></span>
           <span className={`sb-chip ${VERDICT[t.verdict].chip}`}>{VERDICT[t.verdict].label}</span>
           {t.laneLabel ? <span className={`sb-chip ${kelasJalur(t.lane)}`}>{t.lane === 'p6' ? '⚡ ' : t.lane === 'istimewa' ? '★ ' : ''}{t.laneLabel} lane</span> : null}
           {pola ? <span className="sb-chip">{pola}</span> : null}
@@ -382,7 +383,7 @@ export function Brain() {
                     <div style={{ minWidth: 0 }}>
                       <span className="sb-coin-line">
                         <CoinLogo symbol={t.symbol} mint={t.mint} imageUrl={t.imageUrl} size={28} />
-                        <b style={{ color: 'var(--heading)' }}>{nama(t)}</b>
+                        <b style={{ color: 'var(--heading)' }}><TokenLink url={t.dexscreenerUrl} symbol={nama(t)} /></b>
                       </span>
                       <span className="sb-muted">
                         {polaManusia(t.pattern) ? <> · {polaManusia(t.pattern)}</> : null}

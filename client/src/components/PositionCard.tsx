@@ -4,6 +4,7 @@ import {
   angka, durasi, hasil, hariJam, kataSkor, kelasJalur, persen, polaManusia, uang, type SahabatPosition,
 } from '../lib/sahabat';
 import { CoinLogo } from './CoinLogo';
+import { TokenLink } from './TokenLink';
 
 function nada(v: number | null | undefined): string {
   if (v === null || v === undefined || v === 0) return 'sb-flat';
@@ -57,7 +58,7 @@ export function PositionCard({ p, detail = false }: { p: SahabatPosition; detail
         ) : null}
         <div>
           <div className="sb-pos-symbol">
-            {p.symbol} {kata === 'Elite' ? <span aria-hidden="true">★</span> : null}
+            <TokenLink url={p.dexscreenerUrl} symbol={p.symbol} /> {kata === 'Elite' ? <span aria-hidden="true">★</span> : null}
           </div>
           <div className="sb-muted">
             Caught by <b>{p.strategyName}</b>

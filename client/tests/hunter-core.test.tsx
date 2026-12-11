@@ -6,7 +6,7 @@ import { BrandMark } from '../src/components/Brand';
 
 const src = (rel: string) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
-describe('the Hunter Core (the plain yellow moon becomes something cooler and relevant)', () => {
+describe('the Hunter Core (owner, 11 Dec 2026: the plain yellow moon must become something cooler and relevant)', () => {
   it('resting sleeps: closed lens, Zzz, no radar sweep and no sonar', () => {
     const html = renderToStaticMarkup(<HunterCore mood="resting" />);
     expect(html).toContain('sb-hunter-core--resting');

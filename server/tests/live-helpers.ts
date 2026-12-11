@@ -5,8 +5,6 @@ import type { JupiterSwapClient, QuoteBundle } from '../src/execution/jupiter-sw
 import type { SolanaTransport, SignatureStatus, TransactionResult, TokenBalance } from '../src/execution/solana-rpc.js';
 import type { LiveSettings } from '../src/execution/live.js';
 import { parseTransaction, signatureToBase58 } from '../src/wallet/tx.js';
-import { authorizeLive, recordSecurityCheck } from '../src/wallet/store.js';
-import { LIVE_AUTHORIZATION_PHRASE } from '../src/wallet/live-gates.js';
 
 export const LIVE_SETTINGS: LiveSettings = { swap_fee_bps: 30, priority_fee_usd: 0.01, slippage_bps: 100, min_sol_reserve: 0.05 };
 /** Fixed fresh SOL price for offline live tests: $200, Jupiter-shaped. */
@@ -125,17 +123,8 @@ export function fakeTransport(opts: FakeTransportOptions): SolanaTransport & { s
 }
 
 /** Satisfy all four live gates for a db: passing security run, 14-day paper record, verified wallet, authorization. */
-export function meetGates(db: Db, address: string): void {
-  recordSecurityCheck(db, { total: 12, failed: 0, details: { suite: 'test' } });
-  const fifteenDaysAgo = new Date(Date.now() - 15 * 86_400_000).toISOString();
-  const stmt = db.prepare(
-    `INSERT INTO trades (token_mint, side, mode, executed_at, price, amount_usd, token_amount, fees_usd)
-     VALUES ('So11111111111111111111111111111111111111112', 'buy', 'paper', ?, 0.001, 25, 25000, 0.02)`,
-  );
-  for (let i = 0; i < 12; i += 1) stmt.run(fifteenDaysAgo);
-  db.prepare('UPDATE wallets SET verified_at = ? WHERE address = ?').run(fifteenDaysAgo, address);
-  authorizeLive(db, { walletAddress: address, phrase: LIVE_AUTHORIZATION_PHRASE });
-}
+/** The eligibility gates were removed 11 Dec 2026; old suites still call this before a live fill. */
+export function meetGates(_db: Db, _address: string): void {}
 
 export { USDC_MINT };
 

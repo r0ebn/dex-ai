@@ -6,7 +6,7 @@
  * demands a token that only exists on the server host or in the deployment secret store:
  *
  *  - `OWNER_SETUP_TOKEN` from the environment wins when present and at least
- *    `MIN_SETUP_TOKEN_LENGTH` characters long (host secret store).
+ *    `MIN_SETUP_TOKEN_LENGTH` characters long (Vault / host secret).
  *  - A present but unusable token — shorter than `MIN_SETUP_TOKEN_LENGTH`, or nothing but
  *    whitespace — is a configuration error: setup is cleared and stays locked, so a deployment that
  *    meant to gate setup with its own secret never falls back to another one.

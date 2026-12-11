@@ -1,6 +1,6 @@
 /* SAHABAT 2.0 — five calm pages under one sky. Every colour comes from the
    Azure Daydream tokens (day and night, tokens.css); the shrine, the sakura
-   petals and the old theme picker were removed on design decision. */
+   petals and the old theme picker were removed on the owner's order, 11 Dec 2026. */
 
 /* ---------- Kerangka ---------- */
 .sb-shell { min-height: 100dvh; position: relative; }
@@ -515,7 +515,7 @@
 
 /* ---------- The Hunter Core (11 Dec 2026) ----------
    The engine's face on every empty card, replacing the plain yellow-moon
-   emoji. Hand-drawn SVG (components/HunterCore.tsx), CSS
+   emoji at the owner's word. Hand-drawn SVG (components/HunterCore.tsx), CSS
    motion only, transform and opacity only. The mood is the message:
    resting turns at a sleepy 56s with Zzz rising; hunting orbits in 16s
    with a radar sweep, sonar pings and a scanning lens. Nothing here is
@@ -653,3 +653,56 @@
   border-radius: var(--r-sm); padding: 8px 12px; word-break: break-all; flex: 1 1 260px; min-width: 0;
 }
 .sb-key-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); font-weight: 600; resize: vertical; }
+
+/* ---------- Saklar besar: PAPER | LIVE (11 Des 2026) ----------
+   Paper keeps the azure sky. Live is warm amber — real money must feel
+   different at a glance, in daylight and at night, never mistakable. */
+:root { --live: #b45309; --live-strong: #92400e; --live-ink: #fff8ec; --live-soft: rgba(217, 119, 6, 0.13); --live-line: rgba(180, 83, 9, 0.45); }
+:root[data-theme='azure-night'] { --live: #f5b04c; --live-strong: #fbbf24; --live-ink: #2a1a02; --live-soft: rgba(245, 176, 76, 0.15); --live-line: rgba(245, 176, 76, 0.55); }
+.sb-switch-row {
+  max-width: 1080px; margin: 0 auto; padding: 22px clamp(16px, 4vw, 40px) 0;
+  display: grid; gap: 12px; justify-items: center; position: relative; z-index: 2;
+}
+.sb-trading-switch-wrap { display: grid; gap: 8px; justify-items: center; width: min(640px, 100%); }
+.sb-trading-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%;
+  padding: 6px; border-radius: 999px; background: var(--surface);
+  border: 1.5px solid var(--border); box-shadow: var(--shadow-2); backdrop-filter: blur(10px);
+  transition: border-color 240ms, box-shadow 240ms;
+}
+.sb-trading-switch--live { border-color: var(--live-line); box-shadow: 0 10px 36px var(--live-soft), var(--shadow-2); }
+.sb-trading-switch button {
+  border: 0; cursor: pointer; border-radius: 999px; padding: 13px 10px 11px;
+  background: transparent; color: var(--muted); display: grid; gap: 1px; justify-items: center;
+  transition: background 240ms, color 240ms, transform 160ms; font: inherit;
+}
+.sb-trading-switch button b { font-size: clamp(14px, 2.6vw, 18px); letter-spacing: 0.07em; font-weight: 900; }
+.sb-trading-switch button small { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; opacity: 0.85; }
+.sb-trading-switch button:hover:not(.is-on) { color: var(--heading); transform: translateY(-1px); }
+.sb-trading-switch button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sb-trading-switch button.is-on { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 24px var(--accent-soft); }
+.sb-trading-switch button.sb-trading-switch-live.is-on {
+  background: linear-gradient(135deg, var(--live-strong), var(--live)); color: var(--live-ink);
+  box-shadow: 0 10px 30px var(--live-soft), inset 0 0 0 1.5px var(--live-line);
+}
+.sb-trading-switch-note { margin: 0; color: var(--down); font-weight: 700; font-size: var(--fs-sm); text-align: center; }
+.sb-paper-banner, .sb-live-banner { margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--faint); font-weight: 600; }
+.sb-live-banner {
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center;
+  width: min(880px, 100%); padding: 13px 18px; border-radius: var(--r-md);
+  background: var(--live-soft); border: 1.5px solid var(--live-line); color: var(--text);
+}
+.sb-live-banner b { color: var(--live); letter-spacing: 0.03em; }
+.sb-live-banner--calm { display: block; }
+.sb-shell--live .sb-top { border-bottom-color: var(--live-line); }
+.sb-greet--live { color: var(--live); }
+.sb-card--live { border-color: var(--live-line); box-shadow: 0 12px 38px var(--live-soft), var(--shadow-1); }
+.sb-notice--live { background: var(--live-soft); border: 1.5px solid var(--live-line); }
+.sb-btn--live { background: linear-gradient(135deg, var(--live-strong), var(--live)); color: var(--live-ink); border-color: transparent; box-shadow: 0 10px 28px var(--live-soft); font-weight: 900; }
+.sb-chip--live-money { background: var(--live-soft); color: var(--live); border-color: var(--live-line); font-weight: 900; letter-spacing: 0.05em; }
+.sb-position--live { border-color: var(--live-line); }
+.sb-token-link { color: inherit; text-decoration: none; border-bottom: 1.5px dotted var(--accent-line); transition: color 160ms, border-color 160ms; }
+.sb-token-link:hover, .sb-token-link:focus-visible { color: var(--accent); border-bottom-color: var(--accent); }
+.sb-token-link-arrow { font-size: 0.78em; opacity: 0.65; }
+.sb-shell--live .sb-token-link:hover { color: var(--live); border-bottom-color: var(--live); }
+@media (prefers-reduced-motion: reduce) { .sb-trading-switch button { transition: none; } }

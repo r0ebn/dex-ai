@@ -15,8 +15,12 @@ it — before a single real coin is at stake.
 > **Honest first, before anything else.** Memecoins can go to zero in minutes,
 > and most of them do. This is not financial advice, it is not a money printer,
 > and **nobody is claiming it is profitable** — this engine is being tested in
-> the open, together with its community, and paper mode is the way in. If you
-> ever trade live, use only money you can afford to lose completely.
+> the open, together with its community, and paper mode is the way in.
+> **Live trading is built and covered by offline tests, but it has not yet
+> been proven with real money** — no real swap has been broadcast by this
+> code. Until the tiny live test in [docs/LIVE-TEST.md](docs/LIVE-TEST.md)
+> has been run and checked on chain, treat live as unproven, and only ever
+> use money you can afford to lose completely.
 
 ## The developer fee, in the open
 
@@ -86,17 +90,28 @@ cd dex-ai
 
 Then open **http://127.0.0.1:3001**.
 
-First run: the setup screen asks for a one-time setup token. It is written to
-`data/owner-setup-token` on your machine (readable only by you). Paste it
-once, choose your owner passphrase (12+ characters), and the token burns
-itself. You start in **paper mode with play money**. Fill in the session
-ticket — starting capital, which hunters join, your own brakes — and press
-start when you are ready. Nothing here is in a hurry.
+That is the whole install. **The dashboard opens directly — no sign-in
+screen, no account, no setup token.** At the top sits one big switch:
 
-Calendar days and the evening recap use your machine's timezone, or `DEX_AI_TIME_ZONE` if you
-set an IANA name in `.env`. The server binds `127.0.0.1` by default. Keep it that way unless you fully
-understand what exposing a trading console means; if it must be reachable,
-put TLS and access control (or a VPN) in front of it first. See
+**PAPER TRADING** (pretend money) | **LIVE TRADING** (real money, amber)
+
+Start on paper. Fill in the session ticket — starting capital, which
+hunters join, your own brakes — and press start when you are ready. Nothing
+runs until you do, paper and live never run at the same time, and nothing
+here is in a hurry. Tokens in the Brain, Positions and Journal are clickable
+straight through to their DexScreener page, so you can always check the
+engine's homework.
+
+Calendar days and the evening recap use your machine's timezone, or
+`DEX_AI_TIME_ZONE` if you set an IANA name in `.env`.
+
+**Why no sign-in is safe enough, and when it stops being:** the server binds
+`127.0.0.1` by default, so the dashboard is reachable from your machine
+alone, and cross-site writes from other web pages are rejected either way.
+But anyone who *can* reach the port gets the dashboard — so if you ever bind
+anything else, the boot warns you loudly, and you should first turn sign-in
+on with `OWNER_AUTH_ENABLED=true` and an `OWNER_PASSPHRASE`, plus TLS and
+access control (or a VPN). Preferably, just keep it on loopback. See
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Optional keys — all of them optional
@@ -117,23 +132,52 @@ record) when absent. Everything is commented in [`.env.example`](.env.example).
 Never share a key, and never commit your `.env`. Nobody from this project
 will ever ask for one.
 
-## Wallet, live SOL, and the gates
+## Wallet and live SOL — simple, and honestly unproven
 
 Paper is dollars and play money. Live, if you ever go there, is **SOL**:
 buys are SOL → token, sells token → SOL via Jupiter, with dollars shown
 beside the real SOL so you always know what is real.
 
-- Create a wallet in the app, or import one (base58 secret key or JSON byte
-  array; recovery phrases are refused on purpose). The seed is encrypted
-  immediately (scrypt + AES-256-GCM), never logged, never returned.
+- The Wallet page offers exactly two choices: **create a fresh wallet** on
+  this machine, or **import a private key** by pasting it (base58 secret key
+  or JSON byte array; recovery phrases are refused on purpose). Either way
+  you choose a **wallet password** at that moment; the key is encrypted with
+  it immediately (scrypt + AES-256-GCM), never logged, never returned, and
+  the password itself is never stored. Forget it and that wallet is gone —
+  there is no reset, by design.
 - **Use a dedicated trading wallet.** Never your main wallet, never a wallet
   holding money you need. Anyone asking for your private key or seed phrase
   is robbing you, including anyone claiming to be us.
-- Live is locked behind strict gates, all of them, in order: a passing
-  security run, **14 days of paper record**, **at least 10 paper fills**, a
-  verified wallet, and a typed authorization phrase. There is no shortcut
-  button, and that is deliberate. A gas reserve is protected on buys and can
-  never trap an exit.
+- There is **no waiting period and no ceremony** between you and live: flip
+  the switch to LIVE TRADING, tick your hunters on the same ticket paper
+  uses, set a budget in SOL (dollars shown beside it) and your brakes, read
+  one clear real-money confirmation, **type the wallet password**, confirm.
+  That simplicity is deliberate — and it puts the discipline where it
+  belongs, with you. **Paper first anyway.** We recommend weeks of it; the
+  software will not force you, so be stricter than the software.
+- Quietly underneath, the safety mechanics stay: a gas reserve buys can
+  never spend (and exits can never be trapped by), an isolated signer that
+  will only sign a Jupiter swap paid by your trading wallet, autonomous
+  exits on your brakes, idempotent orders (an uncertain order blocks retries
+  until reconciliation settles it against the chain), a session that halts
+  on restart instead of resuming behind your back, and a **live Journal kept
+  completely separate** from the paper book.
+- **Unproven, said plainly:** all of that is covered by offline tests with a
+  fake executor and a fake chain. No real swap has ever been broadcast by
+  this code, so live is *not* proven with real money and nobody should
+  claim otherwise — including us.
+
+### Your first live money: the tiny test
+
+[docs/LIVE-TEST.md](docs/LIVE-TEST.md) is the full checklist; the short
+version: a **dedicated wallet holding only test money** (about 0.15 SOL),
+one hunter, a 0.05 SOL budget, 0.02 SOL per position, one position at a
+time. Watch the Brain; if nothing passes the filters, that is the system
+working — never lower thresholds to force a fill. Check the first fill on
+Solscan within minutes, lamport by lamport, let the exit happen on its own
+brakes if you can, and test emergency stop and a mid-session restart while
+the money is still tiny. Any amount that does not match the ticket: stop
+immediately and keep the evidence. Only after that, consider a normal size.
 
 Details, including what is *not* yet proven on chain, are written plainly in
 [docs/COMMUNITY-CORE.md](docs/COMMUNITY-CORE.md) and
@@ -148,7 +192,9 @@ Details, including what is *not* yet proven on chain, are written plainly in
 - Paper fills are a model (real quotes, adverse slippage), not a promise.
   Live results will differ, usually for the worse.
 - This software is young and being tested with its community. There is no
-  track record being sold to you here, because there isn't one to sell.
+  track record being sold to you here, because there isn't one to sell —
+  and live trading specifically has never broadcast a real swap yet. The
+  first real money through it should be the tiny test, watched, or none.
 - You are responsible for your keys, your machine, your taxes and your
   local rules. This is software, not financial advice.
 

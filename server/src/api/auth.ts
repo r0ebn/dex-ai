@@ -35,6 +35,8 @@ export interface AuthRouterDeps {
   dbPath?: string;
   now?: () => Date;
   ttlMs?: number;
+  /** Owner sign-in on? Off by default; the session probe then says so plainly. */
+  enabled?: boolean;
 }
 
 export const SETUP_TOKEN_HEADER = 'x-setup-token';
@@ -63,7 +65,7 @@ function clearSessionCookie(req: Request, res: Response): void {
 
 const clientIp = (req: Request): string => req.ip ?? req.socket.remoteAddress ?? 'unknown';
 
-export function createAuthRouter({ db, logger, dbPath, now, ttlMs = SESSION_TTL_MS }: AuthRouterDeps): express.Router {
+export function createAuthRouter({ db, logger, dbPath, now, ttlMs = SESSION_TTL_MS, enabled = true }: AuthRouterDeps): express.Router {
   const router = express.Router();
   const at = (): Date => (now ? now() : new Date());
   // Coarse flood guard in front of the per-address lockout below.
@@ -71,15 +73,21 @@ export function createAuthRouter({ db, logger, dbPath, now, ttlMs = SESSION_TTL_
   const setupLimit = rateLimit({ name: 'owner-setup', windowMs: 60_000, max: 5 });
 
   router.get('/auth/session', (req, res) => {
+    if (!enabled) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ configured: hasOwnerPassphrase(db), authenticated: true, authEnabled: false, csrfToken: null, expiresAt: null, setupLocked: true });
+      return;
+    }
     const session = readOwnerSession(db, sessionTokenFrom(req), { now: at() });
     res.setHeader('Cache-Control', 'no-store');
     const configured = hasOwnerPassphrase(db);
     res.json(
       session
-        ? { configured, authenticated: true, csrfToken: session.csrfToken, expiresAt: session.expiresAt, setupLocked: true }
+        ? { configured, authenticated: true, authEnabled: true, csrfToken: session.csrfToken, expiresAt: session.expiresAt, setupLocked: true }
         : {
             configured,
             authenticated: false,
+            authEnabled: true,
             csrfToken: null,
             expiresAt: null,
             // Setup needs a one-time token from the server host, so an anonymous visitor of the

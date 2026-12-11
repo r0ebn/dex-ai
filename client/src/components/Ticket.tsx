@@ -4,7 +4,7 @@ import { useHome } from '../hooks/useHome';
 import { HUNTERS, uang, type HunterKey, type StrategyTicketSettings } from '../lib/sahabat';
 
 /**
- * Tiket mulai latihan (keputusan desain): SATU dompet bersama, centang
+ * Tiket mulai latihan (keputusan pemilik 11 Des): SATU dompet bersama, centang
  * pemburu yang ikut, dan rem milik pemilik sendiri per strategi — bawaan target
  * untung 20% / rem rugi 10% / rem pengikut 10%, maks 5 posisi, buka $20,
  * termasuk P6. Tidak ada kolom rem kerugian harian: rem rugi per posisi
@@ -217,7 +217,7 @@ export function Ticket() {
 
       <label className="sb-check" style={{ marginTop: 20 }}>
         <input type="checkbox" checked={paham} onChange={(e) => setPaham(e.target.checked)} />
-        <span>I understand this is practice with pretend money, complete with pretend fees and price movement. Live trading stays off.</span>
+        <span>I understand this is practice with pretend money, complete with pretend fees and price movement. Real money lives on the LIVE side of the switch.</span>
       </label>
 
       <div className="sb-actions" style={{ marginTop: 18 }}>

@@ -40,10 +40,11 @@ Behaviour verified on a production build:
 
 ## Single owner: keep it private
 
-The dashboard has owner authentication (passphrase, sessions, CSRF), and the server binds
-`127.0.0.1` by default. That is the intended setup: your machine, your engine. Do not port-forward
-it to the internet unless you understand what you are doing; if it must be reachable, put TLS and
-access control (or a VPN) in front of it first.
+Sign-in is off by default and the server binds `127.0.0.1` by default, so the dashboard opens
+directly on your machine and nowhere else. That is the intended setup: your machine, your
+engine. Binding anything else makes the boot warn loudly; do not expose it without
+`OWNER_AUTH_ENABLED=true` (passphrase, sessions, CSRF), TLS and access control (or a VPN) in
+front of it first — and preferably not at all.
 
 ## Environment
 
@@ -74,8 +75,9 @@ environment; paper mode needs no keys at all.
 | `BACKUP_DIR` | `<db dir>/backups` | Where `npm run backup` writes snapshots. |
 | `RESTORE_FROM`, `RESTORE_FORCE` | unset | Equivalent of `--from` / `--force true` for `npm run restore`. |
 
-Trading mode is **not** an environment variable. It lives in the `settings` table, defaults to
-`paper`, and live mode additionally needs the four gates in `docs/LIVE-EXECUTION.md`.
+Trading mode is **not** an environment variable. The dashboard's PAPER TRADING | LIVE TRADING
+switch chooses it; nothing runs until a session ticket is started, and starting live always
+asks for the wallet password. Live is not yet proven with real money — see `docs/LIVE-TEST.md`.
 
 ## First boot
 
@@ -85,9 +87,8 @@ npm start                        # creates the file, applies migrations, seeds s
 curl -s localhost:3001/api/health
 ```
 
-The seed sets `trading_mode=paper` and `live_trading_enabled=false`. Finish the one-time owner
-setup in the dashboard first; then the authenticated `GET /api/live/gates` should report
-`allMet: false` and `liveTradingEnabled: false` on a fresh install.
+The seed sets `trading_mode=paper` and `live_trading_enabled=false`. The dashboard opens with no
+sign-in; `GET /api/live/state` on a fresh install shows no live session and nothing running.
 
 ## Backup and restore
 

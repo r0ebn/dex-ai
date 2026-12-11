@@ -1,6 +1,6 @@
 /**
  * Trader-behaviour patterns (DEX AI 2.0), written fresh in TypeScript from the
- * Behaviour study rules (pattern, buy pressure, volume acceleration). Pure functions over DexScreener aggregate data
+ * Super Lab Sesi 002 study rules. Pure functions over DexScreener aggregate data
  * only: buys/sells and volume per window, price change, boost, liquidity.
  *
  * Honesty note carried over from the study: aggregate windows show WHAT the crowd
@@ -101,7 +101,7 @@ export function pressureLabel(score: number | null): string {
 }
 
 /**
- * Pattern classification thresholds. Order matters: the dangerous
+ * Pattern classification, Sesi 002 thresholds. Order matters: the dangerous
  * shapes (exhaustion, distribution) are recognised before the friendly ones,
  * so a coin that is both "up a lot" and "being sold into" reads as distribution.
  */

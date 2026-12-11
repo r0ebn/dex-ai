@@ -18,7 +18,7 @@ import {
 } from '../src/auth/setup-token.js';
 import { armSetupToken, makeDb, newSetupToken, OWNER_PASSPHRASE, quietLogger } from './helpers.js';
 
-const appWith = (db: ReturnType<typeof makeDb>, dbPath?: string) => createApp({ db, logger: quietLogger, dbPath });
+const appWith = (db: ReturnType<typeof makeDb>, dbPath?: string) => createApp({ db, logger: quietLogger, dbPath, ownerAuth: true });
 const tokenFrom = (): string => randomBytes(24).toString('hex');
 const render = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -107,7 +107,7 @@ describe('first-run setup is gated by a one-time setup token', () => {
     expect(verifySetupToken(db, token, after)).toBe(false);
     expect(setupLocked(db, after)).toBe(true);
 
-    const app2 = createApp({ db, logger: quietLogger, now: () => after });
+    const app2 = createApp({ db, logger: quietLogger, now: () => after, ownerAuth: true });
     await request(app2).post('/api/auth/setup').set(SETUP_TOKEN_HEADER, token).send({ passphrase: OWNER_PASSPHRASE }).expect(403);
     void app;
   });

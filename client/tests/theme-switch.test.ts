@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modeSwitchAction, nextTheme } from '../src/lib/theme';
 
-describe('day/night switch (regression: in night mode it said day mode, and it could not be clicked)', () => {
+describe('day/night switch (owner, 11 Dec 2026: "in night mode but it says day mode, and it cannot be clicked")', () => {
   it('one click moves exactly one step, both ways', () => {
     expect(nextTheme('azure-night')).toBe('azure-day');
     expect(nextTheme('azure-day')).toBe('azure-night');

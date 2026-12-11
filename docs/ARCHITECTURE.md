@@ -39,8 +39,9 @@ Jupiter     ─┘                      └─ Express API ──► client/dist
    emergency stop) without stopping exits.
 
 Live execution (`execution/live.ts`, `wallet/`) reuses the same quote and reconciliation path but adds
-an isolated signer that will sign only a Jupiter swap paid by the trading wallet, and four gates that
-must all be met: passing security run, 14-day paper record, verified wallet, owner authorization
+an isolated signer that will sign only a Jupiter swap paid by the trading wallet, and a live
+session that starts only from the dashboard ticket, one real-money confirmation and the wallet
+password (the old eligibility gates were removed from the user's path; see docs/LIVE-TEST.md)
 (`wallet/live-gates.ts`, `api/trading.ts`).
 
 ## Storage
@@ -92,10 +93,11 @@ explicit authenticated wallet form that needs them.
 
 - The AI layer reads market data and writes decisions. It cannot size, sign or send.
 - The signer holds the only key material; the seed exists in plaintext only inside it, briefly.
-- The API is single-tenant. Every `/api` route except `/api/health` requires an owner session cookie
-  (created by the one-time setup token or the owner passphrase, see `docs/SECURITY.md`); state-changing
-  routes additionally need the per-session CSRF token. It must still not be exposed to the internet
-  without TLS and a proxy (see `docs/DEPLOYMENT.md`).
+- The API is single-tenant and loopback by default, with sign-in off; cross-site writes are
+  rejected either way. `OWNER_AUTH_ENABLED=true` restores the full owner session (one-time setup
+  token or passphrase, per-session CSRF token, see `docs/SECURITY.md`) for anyone exposing the
+  server. It must still not be exposed to the internet without TLS and a proxy
+  (see `docs/DEPLOYMENT.md`).
 - Provider secrets enter through environment variables (`.env` is git-ignored). The exceptions are
   deliberate and narrow: owner/wallet passphrases and wallet import/export in authenticated,
   rate-limited flows, never logged or stored in plaintext.

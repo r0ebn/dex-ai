@@ -55,6 +55,8 @@ export interface SolanaTransport {
   getMultipleAccountsBase64(addresses: string[]): Promise<(string | null)[]>;
   /** One account, or null when it does not exist on chain. */
   getAccountInfo(address: string): Promise<AccountInfo | null>;
+  /** Every SPL / Token-2022 balance an owner holds, raw integer strings. Optional so test fakes stay small. */
+  getTokenBalances?(owner: string): Promise<{ mint: string; rawAmount: string; decimals: number }[]>;
   lastError(): string | null;
 }
 
@@ -198,6 +200,23 @@ export function createSolanaTransport(opts: SolanaTransportOptions = {}): Solana
       const value = result?.value;
       if (!value || typeof value.owner !== 'string' || !Array.isArray(value.data)) return null;
       return { owner: value.owner, lamports: Number(value.lamports ?? 0), dataBase64: String(value.data[0] ?? '') };
+    },
+
+    async getTokenBalances(owner) {
+      const out: { mint: string; rawAmount: string; decimals: number }[] = [];
+      for (const programId of ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']) {
+        const result = (await call('getTokenAccountsByOwner', [owner, { programId }, { encoding: 'jsonParsed', commitment }])) as { value?: unknown };
+        for (const entry of Array.isArray(result?.value) ? result.value : []) {
+          const info = (entry as { account?: { data?: { parsed?: { info?: Record<string, unknown> } } } })?.account?.data?.parsed?.info;
+          const amount = info?.tokenAmount as { amount?: unknown; decimals?: unknown } | undefined;
+          if (typeof info?.mint === 'string' && typeof amount?.amount === 'string') {
+            const existing = out.find((b) => b.mint === info.mint);
+            if (existing) existing.rawAmount = (BigInt(existing.rawAmount) + BigInt(amount.amount)).toString();
+            else out.push({ mint: info.mint, rawAmount: amount.amount, decimals: Number(amount.decimals ?? 0) });
+          }
+        }
+      }
+      return out;
     },
 
     async getMultipleAccountsBase64(addresses) {

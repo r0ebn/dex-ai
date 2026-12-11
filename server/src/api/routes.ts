@@ -19,7 +19,8 @@ import {
 import { listPositions, listTrades, performancePayload, portfolioPayload } from './portfolio.js';
 import { executePaperSell } from '../execution/paper.js';
 import { markPriceFor } from '../positions/lifecycle.js';
-import { evaluateLiveGates } from '../wallet/live-gates.js';
+import { activeLiveSession } from '../trading/live-session.js';
+import type { LiveEngine } from '../execution/live-engine.js';
 import { audit, rateLimit } from '../lib/security.js';
 import {
   DEFAULT_SCAN_INTERVAL_SECONDS,
@@ -45,6 +46,7 @@ export interface ApiDeps {
   chart?: ChartAnnotator | null;
   /** Re-arms the scheduler after an interval change; absent in tests that do not run one. */
   reschedule?: () => void;
+  liveEngine?: LiveEngine;
 }
 
 const numericKeys: Record<string, { min: number; max: number; int?: boolean }> = {
@@ -81,7 +83,7 @@ const numericKeys: Record<string, { min: number; max: number; int?: boolean }> =
 
 const patchSchema = z.record(z.string(), z.unknown());
 
-export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps): express.Router {
+export function createRouter({ db, market, logger, chart, reschedule, liveEngine }: ApiDeps): express.Router {
   const router = express.Router();
   const scanLimit = rateLimit({ name: 'scan', windowMs: 60_000, max: 6 });
   const settingsLimit = rateLimit({ name: 'settings-write', windowMs: 60_000, max: 30 });
@@ -89,7 +91,7 @@ export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps)
   // Liveness: the process is up and serving. It does NOT touch the database, so a slow or locked
   // disk cannot make a supervision probe restart a healthy process mid-request.
   router.get('/health', (_req, res) => {
-    res.status(200).json({ ok: true, uptimeSeconds: Math.round(process.uptime()), version: '2.0.0' });
+    res.status(200).json({ ok: true, uptimeSeconds: Math.round(process.uptime()), version: '0.1.0' });
   });
 
   // Readiness: everything a request needs is usable. A failing dependency answers 503 with the
@@ -116,7 +118,7 @@ export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps)
         }
       })(),
       uptimeSeconds: Math.round(process.uptime()),
-      version: '2.0.0',
+      version: '0.1.0',
     });
   });
 
@@ -192,7 +194,7 @@ export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps)
 
   router.get('/settings', (_req, res) => {
     const settings = getSettings(db);
-    res.json({ settings, defaults: DEFAULT_SETTINGS, editable: SETTING_KEYS.filter((k) => k in numericKeys || typeof DEFAULT_SETTINGS[k] === 'boolean' || k === 'chart_gate') });
+    res.json({ settings, defaults: DEFAULT_SETTINGS, editable: SETTING_KEYS.filter((k) => k !== 'live_trading_enabled' && k !== 'trading_mode' && (k in numericKeys || typeof DEFAULT_SETTINGS[k] === 'boolean' || k === 'chart_gate')) });
   });
 
   router.patch('/settings', settingsLimit, (req, res) => {
@@ -205,20 +207,10 @@ export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps)
     const errors: string[] = [];
     const accepted: Record<string, unknown> = {};
 
-    const wantsLive = body.live_trading_enabled === true || body.trading_mode === 'live';
-    const wantsPaper = body.live_trading_enabled === false || body.trading_mode === 'paper';
-    if (wantsLive) {
-      const gates = evaluateLiveGates(db);
-      if (!gates.allMet) {
-        const missing = gates.gates.filter((gate) => !gate.met).map((gate) => `${gate.label} (${gate.detail})`);
-        errors.push(`live mode is locked: ${missing.join('; ')}`);
-      } else {
-        accepted.live_trading_enabled = true;
-        accepted.trading_mode = 'live';
-      }
-    } else if (wantsPaper) {
-      accepted.live_trading_enabled = false;
-      accepted.trading_mode = 'paper';
+    // Mode is the big switch (POST /mode) and live is a session (POST /live/start);
+    // neither is a settings field any more, so no stale form can flip real money.
+    if ('live_trading_enabled' in body || 'trading_mode' in body) {
+      errors.push('trading_mode/live_trading_enabled: use POST /mode for the switch and POST /live/start for a live session');
     }
 
     for (const [key, raw] of Object.entries(body)) {
@@ -313,7 +305,7 @@ export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps)
       return;
     }
     try {
-      const result = await runScan({ db, market, logger, chart });
+      const result = await runScan({ db, market, logger, chart, liveBuy: liveEngine ? (c) => liveEngine.buy(c) : undefined });
       res.json({
         accepted: true,
         skipped: result.skipped,
@@ -442,7 +434,12 @@ export function createRouter({ db, market, logger, chart, reschedule }: ApiDeps)
       res.status(400).json({ error: 'bad_request', messages: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
       return;
     }
+    if (activeLiveSession(db)) {
+      res.status(409).json({ error: 'live_running', message: 'A live session is running with real money. Stop it first — paper and live never run at the same time.' });
+      return;
+    }
     try {
+      setSetting(db, 'trading_mode', 'paper');
       const result = startPaperSession(db, {
         startingEquityUsd: parsed.data.startingEquityUsd,
         strategyKeys: parsed.data.strategyKeys,

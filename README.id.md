@@ -17,8 +17,12 @@ koin sungguhan pun yang dipertaruhkan.
 > menit, dan kebanyakan memang begitu. Ini bukan nasihat keuangan, bukan
 > mesin pencetak uang, dan **tidak ada yang mengklaim mesin ini menguntungkan**
 > — mesin ini sedang diuji secara terbuka bersama komunitasnya, dan mode
-> paper adalah jalannya. Kalau suatu hari kamu trading live, pakailah hanya
-> uang yang sanggup kamu relakan hilang seluruhnya.
+> paper adalah jalannya. **Trading live sudah dibangun dan tertutup tes
+> offline, tetapi belum terbukti dengan uang asli** — belum ada satu pun swap
+> sungguhan yang di-broadcast kode ini. Sampai uji live mungil di
+> [docs/LIVE-TEST.md](docs/LIVE-TEST.md) dijalankan dan diperiksa di chain,
+> perlakukan live sebagai belum terbukti, dan selalu pakailah hanya uang yang
+> sanggup kamu relakan hilang seluruhnya.
 
 ## Fee developer, terang di depan
 
@@ -91,18 +95,30 @@ cd dex-ai
 
 Lalu buka **http://127.0.0.1:3001**.
 
-Jalan pertama: layar setup meminta token setup sekali pakai. Token itu
-ditulis ke `data/owner-setup-token` di mesinmu (hanya bisa kamu baca).
-Tempel sekali, pilih passphrase pemilikmu (12+ karakter), dan token itu
-membakar dirinya sendiri. Kamu mulai dalam **mode paper dengan uang mainan**.
-Isi tiket sesi — modal awal, pemburu mana yang ikut, rem milikmu sendiri —
-lalu tekan mulai kapan kamu siap. Tidak ada yang terburu-buru di sini.
+Itu seluruh pemasangannya. **Dashboard langsung terbuka — tanpa layar
+sign-in, tanpa akun, tanpa token setup.** Di atas ada satu saklar besar:
 
-Hari kalender dan rekap malam memakai zona waktu mesinmu, atau `DEX_AI_TIME_ZONE` bila kamu
-mengisi nama IANA di `.env`. Server terikat ke `127.0.0.1` secara bawaan. Biarkan begitu kecuali kamu
-benar-benar paham arti membuka konsol trading ke luar; kalau memang harus
-bisa dijangkau, pasang TLS dan kontrol akses (atau VPN) di depannya lebih
-dulu. Lihat [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+**PAPER TRADING** (uang mainan) | **LIVE TRADING** (uang asli, aksen amber)
+
+Mulailah di paper. Isi tiket sesi — modal awal, pemburu mana yang ikut, rem
+milikmu sendiri — lalu tekan mulai kapan kamu siap. Tidak ada yang berjalan
+sebelum kamu menekannya, paper dan live tidak pernah berjalan bersamaan, dan
+tidak ada yang terburu-buru di sini. Token di Brain, Positions, dan Journal
+bisa diklik langsung ke halaman DexScreener-nya, jadi kamu selalu bisa
+memeriksa pekerjaan rumah mesin ini.
+
+Hari kalender dan rekap malam memakai zona waktu mesinmu, atau
+`DEX_AI_TIME_ZONE` bila kamu mengisi nama IANA di `.env`.
+
+**Kenapa tanpa sign-in cukup aman, dan kapan ia berhenti aman:** server
+terikat ke `127.0.0.1` secara bawaan, jadi dashboard hanya bisa dijangkau
+dari mesinmu sendiri, dan tulisan lintas situs dari halaman web lain tetap
+ditolak. Tetapi siapa pun yang *bisa* menjangkau port-nya mendapat
+dashboard-nya — jadi kalau kamu pernah mengikat alamat lain, boot akan
+memperingatkanmu dengan keras, dan kamu harus lebih dulu menyalakan sign-in
+dengan `OWNER_AUTH_ENABLED=true` dan `OWNER_PASSPHRASE`, ditambah TLS dan
+kontrol akses (atau VPN). Lebih baik, biarkan saja di loopback. Lihat
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Kunci opsional — semuanya opsional
 
@@ -123,23 +139,56 @@ komentar di [`.env.example`](.env.example).
 Jangan pernah membagikan kunci, dan jangan pernah commit `.env` kamu. Tidak
 ada orang dari proyek ini yang akan memintanya.
 
-## Wallet, live SOL, dan gerbangnya
+## Wallet dan live SOL — sederhana, dan jujur belum terbukti
 
 Paper adalah dolar dan uang mainan. Live, kalau kamu pernah ke sana, adalah
 **SOL**: pembelian SOL → token, penjualan token → SOL lewat Jupiter, dengan
 dolar ditampilkan di samping SOL sungguhan supaya kamu selalu tahu mana yang nyata.
 
-- Buat wallet di aplikasi, atau impor satu (secret key base58 atau array byte
-  JSON; frasa pemulihan ditolak dengan sengaja). Seed dienkripsi seketika
-  (scrypt + AES-256-GCM), tidak pernah dicatat, tidak pernah dikembalikan.
+- Halaman Wallet menawarkan tepat dua pilihan: **dibuatkan wallet baru** di
+  mesin ini, atau **impor private key** dengan menempelkannya (secret key
+  base58 atau array byte JSON; frasa pemulihan ditolak dengan sengaja).
+  Keduanya meminta kamu memilih **wallet password** saat itu juga; kuncinya
+  dienkripsi dengan password itu seketika (scrypt + AES-256-GCM), tidak
+  pernah dicatat, tidak pernah dikembalikan, dan password-nya sendiri tidak
+  pernah disimpan. Lupa password berarti wallet itu hilang — tidak ada
+  reset, memang begitu desainnya.
 - **Pakai wallet trading khusus.** Jangan pernah wallet utama, jangan pernah
   wallet berisi uang yang kamu butuhkan. Siapa pun yang meminta private key
   atau frasa seed kamu sedang merampokmu, termasuk yang mengaku kami.
-- Live terkunci di balik gerbang ketat, semuanya, berurutan: lolos pemeriksaan
-  keamanan, **14 hari catatan paper**, **minimal 10 fill paper**, wallet
-  terverifikasi, dan frasa otorisasi yang diketik. Tidak ada tombol jalan
-  pintas, dan itu disengaja. Cadangan gas dilindungi pada pembelian dan tidak
-  pernah bisa menjebak jalan keluar.
+- **Tidak ada masa tunggu dan tidak ada upacara** antara kamu dan live:
+  balik saklar ke LIVE TRADING, centang pemburumu di tiket yang sama dengan
+  paper, tentukan anggaran dalam SOL (dolarnya ditampilkan di samping) dan
+  remmu, baca satu konfirmasi uang asli yang jelas, **ketik wallet
+  password**, konfirmasi. Kesederhanaan itu disengaja — dan ia menaruh
+  disiplin di tempat yang benar, padamu. **Tetap paper dulu.** Kami
+  menyarankan berminggu-minggu; perangkat lunak ini tidak akan memaksamu,
+  jadi jadilah lebih ketat daripada perangkat lunaknya.
+- Diam-diam di bawahnya, mekanika keamanannya tetap: cadangan gas yang tidak
+  pernah bisa dibelanjakan pembelian (dan tidak pernah bisa menjebak jalan
+  keluar), signer terisolasi yang hanya mau menandatangani swap Jupiter yang
+  dibayar wallet trading-mu, jalan keluar otonom mengikuti remmu, order
+  idempoten (order yang tak pasti memblokir percobaan ulang sampai
+  rekonsiliasi menyelesaikannya terhadap chain), sesi yang berhenti saat
+  restart alih-alih melanjut di belakangmu, dan **Journal live yang terpisah
+  sepenuhnya** dari buku paper.
+- **Belum terbukti, dikatakan apa adanya:** semua itu tertutup tes offline
+  dengan executor palsu dan chain palsu. Belum ada swap sungguhan yang
+  pernah di-broadcast kode ini, jadi live *belum* terbukti dengan uang asli
+  dan tidak ada yang boleh mengklaim sebaliknya — termasuk kami.
+
+### Uang live pertamamu: uji mungil
+
+[docs/LIVE-TEST.md](docs/LIVE-TEST.md) adalah daftar periksa lengkapnya;
+versi singkatnya: **wallet khusus yang hanya berisi uang uji** (sekitar 0,15
+SOL), satu pemburu, anggaran 0,05 SOL, 0,02 SOL per posisi, satu posisi
+sekali jalan. Awasi Brain; kalau tidak ada yang lolos saringan, itu sistemnya
+bekerja — jangan pernah menurunkan ambang untuk memaksa fill. Periksa fill
+pertama di Solscan dalam hitungan menit, lamport demi lamport, biarkan jalan
+keluar terjadi mengikuti remnya sendiri bila bisa, dan ujilah emergency stop
+serta restart di tengah sesi selagi uangnya masih mungil. Jumlah apa pun yang
+tidak cocok dengan tiket: berhenti seketika dan simpan buktinya. Hanya
+sesudah itu, pertimbangkan ukuran normal.
 
 Rinciannya, termasuk apa yang *belum* terbukti di chain, ditulis apa adanya di
 [docs/COMMUNITY-CORE.md](docs/COMMUNITY-CORE.md) dan
@@ -155,7 +204,9 @@ Rinciannya, termasuk apa yang *belum* terbukti di chain, ditulis apa adanya di
   Hasil live akan berbeda, biasanya lebih buruk.
 - Perangkat lunak ini masih muda dan sedang diuji bersama komunitasnya. Tidak
   ada rekam jejak yang dijual kepadamu di sini, karena memang belum ada yang
-  bisa dijual.
+  bisa dijual — dan trading live khususnya belum pernah mem-broadcast swap
+  sungguhan. Uang asli pertama yang melewatinya haruslah uji mungil yang
+  diawasi, atau tidak sama sekali.
 - Kamu bertanggung jawab atas kuncimu, mesinmu, pajakmu, dan aturan
   setempatmu. Ini perangkat lunak, bukan nasihat keuangan.
 

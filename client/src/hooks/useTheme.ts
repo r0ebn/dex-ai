@@ -44,7 +44,7 @@ export function useTheme() {
   // theme event synchronously: the listener queued the new value first,
   // then React applied the updater function on top of it and toggled a
   // second time — straight back to where it started. The switch looked
-  // dead (reported regression). A plain value update cannot flip twice.
+  // dead (owner, 11 Dec 2026). A plain value update cannot flip twice.
   const toggleTheme = useCallback(() => {
     setTheme(nextTheme(theme));
   }, [theme, setTheme]);

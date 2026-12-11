@@ -4,7 +4,9 @@
  * transport stands in for the network and every record is flagged as rehearsal, so the code that
  * will move real money is exercised before live mode is ever unlocked.
  *
- * Live mode is refused here as well as in the API: the gates are re-checked before every order.
+ * There are no eligibility gates here (11 Dec 2026): a running live session whose wallet the
+ * owner unlocked is the authorization. What still guards every order is mechanical — the
+ * narrow signer, the gas reserve, idempotency, and on-chain verification before the ledger.
  *
  * Live money is native SOL (11 Dec 2026): a buy is SOL→token and a sell token→SOL, sized from
  * a dollar ticket at Jupiter's fresh SOL price, with the owner's gas reserve left untouched.
@@ -21,7 +23,6 @@ import { isFeeError, resolveDevFee, type DevFeeDecision } from './dev-fee.js';
 import type { JupiterSwapClient } from './jupiter-swap.js';
 import type { SolanaTransport, TransactionResult, SignatureStatus } from './solana-rpc.js';
 import type { TradingSigner } from '../wallet/signer.js';
-import { assertLiveAllowed, LiveGateError, type LiveGateReport } from '../wallet/live-gates.js';
 import { activeWallet } from '../wallet/store.js';
 
 export interface LiveSettings {
@@ -52,6 +53,13 @@ export interface LiveSwapRequest {
   stopLossPct?: number;
   trailingStopPct?: number;
   rehearsal?: boolean;
+  /** Live session this order belongs to (ls_…); stamped on order, position and trade. */
+  sessionId?: string | null;
+  lane?: string | null;
+  signals?: Record<string, unknown> | null;
+  entryLiquidityUsd?: number | null;
+  /** Why a sell is happening (take_profit, stop_loss, …); written on the closed position. */
+  exitReason?: string | null;
 }
 
 export type LiveStatus = 'filled' | 'rehearsed' | 'rejected' | 'duplicate' | 'unconfirmed';
@@ -68,7 +76,6 @@ export interface LiveResult {
   programIds: string[];
   slot: number | null;
   onchainVerified: boolean;
-  gates?: LiveGateReport;
   /** Lamports that moved (spent on a buy, received on a sell), exact integer string. */
   solLamports?: string | null;
   solPriceUsd?: number | null;
@@ -85,7 +92,6 @@ export interface LiveExecutorDeps {
   sleep?: (ms: number) => Promise<void>;
   confirmTimeoutMs?: number;
   confirmPollMs?: number;
-  gateOptions?: { paperPeriodDays?: number; minPaperTrades?: number };
   /** Jupiter SOL price; injectable so offline tests never touch the network. */
   solPrice?: () => Promise<SolPrice | null>;
   /** Environment the developer-fee switch is read from (tests). */
@@ -109,8 +115,8 @@ function insertOrder(db: Db, req: LiveSwapRequest, mode: string, at: string, wal
     .prepare(
       `INSERT INTO orders
          (idempotency_key, created_at, updated_at, position_id, token_mint, pair_address, side, mode, status,
-          amount_usd, token_amount, wallet_address, rehearsal)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+          amount_usd, token_amount, wallet_address, rehearsal, session_id, request_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       req.idempotencyKey,
@@ -125,6 +131,10 @@ function insertOrder(db: Db, req: LiveSwapRequest, mode: string, at: string, wal
       req.tokenAmount ?? null,
       wallet,
       mode === 'rehearsal' ? 1 : 0,
+      req.sessionId ?? null,
+      // The request itself, so an uncertain order can be resolved against the chain later.
+      // Mints, sizes and brakes only — no key material ever travels in a swap request.
+      JSON.stringify(req),
     );
   return Number(info.lastInsertRowid);
 }
@@ -331,20 +341,6 @@ export class LiveExecutor {
       return { ...base, status: 'duplicate', orderId: existing.id, error: 'DUPLICATE: this order key was already executed' };
     }
 
-    if (mode === 'live') {
-      try {
-        const gates = assertLiveAllowed(db, this.deps.gateOptions);
-        base.gates = gates;
-      } catch (err) {
-        if (err instanceof LiveGateError) {
-          const orderId = insertOrder(db, req, mode, at, wallet.address);
-          updateOrder(db, orderId, { status: 'rejected', error: `LIVE_LOCKED: ${err.message}` }, at);
-          return { ...base, orderId, error: `LIVE_LOCKED: ${err.message}`, gates: err.report };
-        }
-        throw err;
-      }
-    }
-
     const orderId = insertOrder(db, req, mode, at, wallet.address);
     base.orderId = orderId;
 
@@ -459,6 +455,9 @@ export class LiveExecutor {
         dev_fee_reported: devFee.active ? (quote.platformFee?.amount ?? null) : null,
         dev_fee_account: devFee.active ? devFee.feeAccount : null,
         dev_fee_reason: devFee.reason,
+        // The exact raw ExactIn, so an uncertain order settles against the chain
+        // with the number that was really sent, never a rounded reconstruction.
+        request_json: JSON.stringify({ ...req, quoteInRaw: quote.inAmount }),
       },
       at,
     );
@@ -571,6 +570,78 @@ export class LiveExecutor {
     return { ...base, ...reconciled, slot: tx.slot, onchainVerified: mode === 'live' };
   }
 
+  /**
+   * Settle one uncertain live order against the chain — the only honest way out of a timeout
+   * or a restart. Never re-sends anything:
+   *   - no signature stored  → the transaction was never broadcast (the signature is written
+   *     before sending), so the order is failed as abandoned;
+   *   - chain says error     → failed;
+   *   - chain has it         → verified exactly like a fresh fill and reconciled once;
+   *   - chain has never seen it and it is old enough that its blockhash is long dead → failed;
+   *   - anything else        → still uncertain, and it keeps blocking retries.
+   */
+  async resolveUncertain(orderId: number, options: { expiredAfterMs?: number } = {}): Promise<{ orderId: number; outcome: 'filled' | 'failed' | 'still_uncertain'; detail: string }> {
+    const db = this.deps.db;
+    const at = this.now().toISOString();
+    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as Record<string, unknown> | undefined;
+    if (!order) return { orderId, outcome: 'failed', detail: 'order not found' };
+    if (order.status === 'confirmed' && order.onchain_verified === 1 && !order.error) {
+      return { orderId, outcome: 'filled', detail: 'already confirmed and verified' };
+    }
+    if (!['pending', 'quoted', 'signed', 'sent', 'unconfirmed', 'confirmed'].includes(String(order.status))) {
+      return { orderId, outcome: order.status === 'failed' || order.status === 'rejected' ? 'failed' : 'filled', detail: `already ${String(order.status)}` };
+    }
+    const signature = typeof order.signature === 'string' && order.signature ? order.signature : null;
+    if (!signature) {
+      updateOrder(db, orderId, { status: 'failed', error: 'ABANDONED_BEFORE_SEND: no signature was ever stored, so nothing was broadcast' }, at);
+      return { orderId, outcome: 'failed', detail: 'never broadcast (no signature)' };
+    }
+    let tx = null;
+    try { tx = await this.deps.transport.getTransaction(signature); } catch { tx = null; }
+    if (!tx) {
+      let status = null;
+      try { status = (await this.deps.transport.getSignatureStatuses([signature]))[0] ?? null; } catch { status = null; }
+      if (status?.err) {
+        updateOrder(db, orderId, { status: 'failed', error: `TX_FAILED: ${JSON.stringify(status.err)}` }, at);
+        return { orderId, outcome: 'failed', detail: 'the chain reports the transaction failed' };
+      }
+      const ageMs = this.now().getTime() - Date.parse(String(order.created_at));
+      if (!status && ageMs > (options.expiredAfterMs ?? 10 * 60_000)) {
+        updateOrder(db, orderId, { status: 'failed', error: 'EXPIRED_UNSEEN: the chain never saw it and its blockhash is long dead' }, at);
+        return { orderId, outcome: 'failed', detail: 'never landed; blockhash expired' };
+      }
+      return { orderId, outcome: 'still_uncertain', detail: 'the chain cannot answer yet; retries stay blocked' };
+    }
+    if (tx.err) {
+      updateOrder(db, orderId, { status: 'failed', error: `ONCHAIN_ERROR: ${JSON.stringify(tx.err)}` }, at);
+      return { orderId, outcome: 'failed', detail: 'on-chain error' };
+    }
+    const req = (order.request_json ? JSON.parse(String(order.request_json)) : null) as LiveSwapRequest | null;
+    const wallet = activeWallet(db);
+    if (!req || !wallet) return { orderId, outcome: 'still_uncertain', detail: 'confirmed on chain but the original request is missing; a human must look' };
+    const decimals = req.decimals ?? 6;
+    const solPriceUsd = Number(order.sol_price_usd ?? 0) || (this.deps.solPrice ? (await this.deps.solPrice())?.priceUsd ?? 0 : 0);
+    if (!solPriceUsd) return { orderId, outcome: 'still_uncertain', detail: 'confirmed on chain; waiting for a SOL price to book it' };
+    const quoteIn = (req as { quoteInRaw?: string }).quoteInRaw ?? (req.side === 'buy'
+      ? String(BigInt(Math.floor(((req.amountUsd ?? 0) / solPriceUsd) * 1e9)))
+      : String(BigInt(Math.round((req.tokenAmount ?? 0) * 10 ** decimals))));
+    const verification = verifySolSwap({ side: req.side, tx, wallet: wallet.address, tokenMint: req.tokenMint, quoteInRaw: quoteIn, otherAmountThreshold: null });
+    if (!verification.ok) {
+      updateOrder(db, orderId, { status: 'confirmed', error: `VERIFY_MISMATCH: ${verification.error}` }, at);
+      return { orderId, outcome: 'still_uncertain', detail: `confirmed but verification disagrees: ${verification.error}` };
+    }
+    try {
+      this.reconcile({
+        req, mode: 'live', orderId, at, wallet,
+        quote: { inAmount: quoteIn, outAmount: String(verification.tokenRaw) } as SwapQuote,
+        tx, verification, solPriceUsd, signature, decimals, expectedPrice: req.expectedPrice ?? null,
+      });
+    } catch (err) {
+      return { orderId, outcome: 'still_uncertain', detail: `verified on chain but the ledger write failed: ${(err as Error).message}` };
+    }
+    return { orderId, outcome: 'filled', detail: 'confirmed on chain and booked exactly once' };
+  }
+
   private async confirm(
     transport: SolanaTransport,
     signature: string,
@@ -631,8 +702,8 @@ export class LiveExecutor {
             `INSERT INTO positions
                (token_mint, pair_address, symbol, strategy_key, mode, state, opened_at, entry_price, entry_amount_usd,
                 token_amount, qty_remaining, cost_basis_usd, take_profit_pct, stop_loss_pct, trailing_stop_pct,
-                high_water_price, entry_fee_usd, quote_source, decision_id, notes, entry_sol_lamports)
-             VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'jupiter', ?, ?, ?)`,
+                high_water_price, entry_fee_usd, quote_source, decision_id, notes, entry_sol_lamports, session_id, lane, signals_json, entry_liquidity_usd, last_liquidity_usd, token_decimals)
+             VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'jupiter', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             req.tokenMint,
@@ -648,13 +719,19 @@ export class LiveExecutor {
             // Cost basis carries the network fee too: it was real money out of the wallet.
             solUsd + feeUsd,
             req.takeProfitPct ?? 20,
-            req.stopLossPct ?? -10,
-            req.trailingStopPct ?? 8,
+            req.stopLossPct ?? 10,
+            req.trailingStopPct ?? 10,
             price,
             feeUsd,
             req.decisionId ?? null,
             `${mode === 'rehearsal' ? 'REHEARSAL' : 'LIVE'} ${signature.slice(0, 12)}`,
             verification.solLamports.toString(),
+            req.sessionId ?? null,
+            req.lane ?? null,
+            req.signals ? JSON.stringify(req.signals) : null,
+            req.entryLiquidityUsd ?? null,
+            req.entryLiquidityUsd ?? null,
+            decimals,
           );
         positionId = Number(info.lastInsertRowid);
         if (mode === 'live') {
@@ -685,9 +762,9 @@ export class LiveExecutor {
                   fees_usd = fees_usd + ?, last_price = ?, last_checked_at = ?,
                   state = CASE WHEN ? <= 0.0000001 THEN 'closed' ELSE state END,
                   closed_at = CASE WHEN ? <= 0.0000001 THEN ? ELSE closed_at END,
-                  exit_reason = CASE WHEN ? <= 0.0000001 THEN 'live-sell' ELSE exit_reason END
+                  exit_reason = CASE WHEN ? <= 0.0000001 THEN ? ELSE exit_reason END
             WHERE id = ?`,
-        ).run(remaining, costPortion, pnl, feeUsd, price, at, remaining, remaining, at, remaining, positionId);
+        ).run(remaining, costPortion, pnl, feeUsd, price, at, remaining, remaining, at, remaining, req.exitReason ?? 'live-sell', positionId);
         if (mode === 'live') {
           ensurePortfolio(db, mode, at);
           db.prepare(
@@ -702,8 +779,8 @@ export class LiveExecutor {
         .prepare(
           `INSERT INTO trades
              (order_id, position_id, token_mint, symbol, side, mode, executed_at, price, amount_usd, token_amount,
-              gross_pnl_usd, fees_usd, net_pnl_usd, strategy_key, signature, sol_lamports, sol_price_usd)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              gross_pnl_usd, fees_usd, net_pnl_usd, strategy_key, signature, sol_lamports, sol_price_usd, session_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           orderId,
@@ -723,6 +800,7 @@ export class LiveExecutor {
           mode === 'rehearsal' ? null : signature,
           verification.solLamports.toString(),
           solPriceUsd,
+          req.sessionId ?? null,
         );
 
       updateOrder(

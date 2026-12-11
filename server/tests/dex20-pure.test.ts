@@ -19,7 +19,7 @@ const input = (over: Partial<BehaviourInput> = {}): BehaviourInput => ({
   ...over,
 });
 
-describe('behaviour patterns', () => {
+describe('pola Sesi 002', () => {
   it('mengklasifikasi kedelapan pola dengan ambang studi', () => {
     expect(classifyPattern(input({ chgH24: 150, chgH1: -8 })).pattern).toBe('EXHAUSTION');
     expect(classifyPattern(input({ chgH1: 25, chgH6: 40, buysH1: 300, sellsH1: 150 })).pattern).toBe('BREAKOUT');

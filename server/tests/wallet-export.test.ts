@@ -56,7 +56,7 @@ afterEach(() => {
 
 describe('private-key export', () => {
   it('refuses an unauthenticated export before it looks at the body', async () => {
-    const a = createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent' });
+    const a = createApp({ db, market, logger: quietLogger, staticDir: '/nonexistent', ownerAuth: true });
     await request(a)
       .post('/api/wallet/export/authorize')
       .send({ passphrase: OWNER_PASSPHRASE, address })

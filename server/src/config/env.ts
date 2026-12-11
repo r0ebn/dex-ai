@@ -65,3 +65,19 @@ export function resolveHeliusRpcUrl(env: NodeJS.ProcessEnv = process.env): strin
 export function resolveHeliusApiKey(env: NodeJS.ProcessEnv = process.env): string | null {
   return resolveEnvValue('HELIUS_API_KEY', env).value;
 }
+
+/**
+ * Owner sign-in is OFF by default (11 Dec 2026): clone, run, the dashboard is
+ * simply open on loopback. It stays available for anyone who exposes the
+ * server beyond their own machine — set OWNER_AUTH_ENABLED=true (and an owner
+ * passphrase) and the full gate, sessions and CSRF tokens come back exactly
+ * as before. Only an explicit true/1/yes turns it on; a stored passphrase
+ * from an older install never re-locks a dashboard by surprise.
+ */
+export function ownerAuthEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return /^(1|true|yes|on)$/i.test((env.OWNER_AUTH_ENABLED ?? '').trim());
+}
+
+export function isLoopbackHost(host: string): boolean {
+  return host === '127.0.0.1' || host === '::1' || host === 'localhost' || host.startsWith('127.');
+}

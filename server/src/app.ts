@@ -20,6 +20,8 @@ import { createSigner } from './wallet/signer.js';
 import { createSolanaTransport } from './execution/solana-rpc.js';
 import { createJupiterSwapClient } from './execution/jupiter-swap.js';
 import { securityHeaders } from './lib/security.js';
+import { ownerAuthEnabled } from './config/env.js';
+import { createLiveEngine, type LiveEngine } from './execution/live-engine.js';
 import type { PriceSource } from './market-data/price-source.js';
 import { requestId } from './lib/request-id.js';
 import type { TelegramNotifier } from './telegram/messages.js';
@@ -51,6 +53,10 @@ export interface AppOptions {
   chart?: ChartService | null;
   /** Re-arms the scheduler after an interval change; omitted when no scheduler runs. */
   reschedule?: () => void;
+  /** Owner sign-in. Default: OWNER_AUTH_ENABLED env, which defaults OFF. */
+  ownerAuth?: boolean;
+  /** Shared live engine (index passes the scheduler's, so one signer signs everything). */
+  liveEngine?: LiveEngine;
 }
 
 export function createApp({
@@ -71,6 +77,8 @@ export function createApp({
   chart: chartOverride,
   prices,
   reschedule,
+  ownerAuth: ownerAuthOption,
+  liveEngine: liveEngineOverride,
 }: AppOptions) {
   const app = express();
   app.disable('x-powered-by');
@@ -80,11 +88,12 @@ export function createApp({
   app.use(securityHeaders({ production: process.env.NODE_ENV === 'production' }));
   app.use(express.json({ limit: '100kb' }));
 
-  // Private single-owner access. The auth router serves first-run setup, login, logout and the
-  // session probe; the gate then demands a live session for everything else under /api except
-  // /api/health. It is mounted before the feature routers so no route can be added unprotected.
-  app.use('/api', createAuthRouter({ db, logger, dbPath, now, ttlMs: sessionTtlMs }));
-  app.use('/api', ownerAuth({ db, logger, now }));
+  // Owner sign-in is OFF by default (loopback dashboard, zero friction) and one env var away
+  // for anyone exposing the server: OWNER_AUTH_ENABLED=true restores setup, sessions and CSRF
+  // tokens in front of every /api route. Cross-site writes are rejected either way.
+  const authOn = ownerAuthOption ?? ownerAuthEnabled();
+  app.use('/api', createAuthRouter({ db, logger, dbPath, now, ttlMs: sessionTtlMs, enabled: authOn }));
+  app.use('/api', ownerAuth({ db, logger, now, enabled: authOn }));
 
   const transport = transportOverride ?? createSolanaTransport();
   const signer =
@@ -97,9 +106,10 @@ export function createApp({
       },
     });
   const jupiter = jupiterOverride ?? createJupiterSwapClient();
+  const liveEngine = liveEngineOverride ?? createLiveEngine({ db, logger, signer, jupiter, transport, prices, now, notify: telegram ? (k, t) => void telegram.notify(k, t) : undefined });
 
   app.use('/api', mediaRouter());
-  app.use('/api', createTradingRouter({ db, logger, signer, jupiter, transport, prices }));
+  app.use('/api', createTradingRouter({ db, logger, signer, jupiter, transport, prices, liveEngine, ownerAuth: authOn }));
   app.use('/api', createSafetyRouter({ db, logger, telegram, telegramBot, telegramConfigured, telegramAllowedUsers }));
   app.use('/api', createStrategyRouter({ db, logger, telegram }));
   app.use('/api', createAnalyticsRouter({ db }));
@@ -116,7 +126,7 @@ export function createApp({
   }
   const chartAnnotator = chart ? createChartAnnotator(chart, db, logger) : null;
   // The general router ends with a 404 catch-all, so it is mounted last.
-  app.use('/api', createRouter({ db, market, logger, chart: chartAnnotator, reschedule }));
+  app.use('/api', createRouter({ db, market, logger, chart: chartAnnotator, reschedule, liveEngine }));
 
   const dir = staticDir ?? path.resolve(process.cwd(), 'client/dist');
   if (fs.existsSync(path.join(dir, 'index.html'))) {

@@ -8,6 +8,9 @@ import { Ticket } from '../components/Ticket';
 import { CoinLogo } from '../components/CoinLogo';
 import { HunterCore } from '../components/HunterCore';
 import { HUNTERS, hasil, persen, sapaan, uang } from '../lib/sahabat';
+import { useMode } from '../hooks/useMode';
+import { LiveHome } from '../components/Live';
+import { TokenLink } from '../components/TokenLink';
 
 /** Angka besar yang bergerak halus ke nilai barunya, tidak melompat. */
 function useAngkaHalus(target: number | null): number | null {
@@ -36,8 +39,10 @@ function useAngkaHalus(target: number | null): number | null {
 const nada = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? 'sb-flat' : v > 0 ? 'sb-up' : 'sb-down');
 
 export function Rumah() {
+  const { mode } = useMode();
   const { home } = useHome();
   const equityHalus = useAngkaHalus(home?.equity ?? null);
+  if (mode === 'live') return <LiveHome />;
   if (!home) return <div className="sb-page"><MesinBelumTerhubung /></div>;
 
   const musim = home.season;
@@ -60,7 +65,7 @@ export function Rumah() {
               </span>
             ) : null}
             <span>Today <b className={nada(home.todayPnl)}>{hasil(home.todayPnl)}</b></span>
-            {home.cash !== null ? <span>Free cash <b>{uang(home.cash)}</b> · this is paper mode, live trading is off</span> : null}
+            {home.cash !== null ? <span>Free cash <b>{uang(home.cash)}</b> · paper mode, pretend money</span> : null}
           </div>
         </div>
         <div style={{ marginTop: 18 }}>
@@ -118,7 +123,7 @@ export function Rumah() {
                     {dipegang.slice(0, 4).map((x) => (
                       <span className="sb-coin-chip" key={x.id} data-lane={x.lane ?? undefined}>
                         <CoinLogo symbol={x.symbol} mint={x.mint} imageUrl={x.imageUrl} size={24} />
-                        <b>{x.symbol}</b>
+                        <b><TokenLink url={x.dexscreenerUrl} symbol={x.symbol} /></b>
                         <span className={nada(x.pnlPct)}>{persen(x.pnlPct)}</span>
                       </span>
                     ))}

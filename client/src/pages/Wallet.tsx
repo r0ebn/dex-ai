@@ -45,12 +45,9 @@ export function Wallet() {
   const [busy, setBusy] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [privateKey, setPrivateKey] = useState('');
-  const [ownerPass, setOwnerPass] = useState('');
   const [walletPass, setWalletPass] = useState('');
   const [walletPass2, setWalletPass2] = useState('');
   const [replaceAddress, setReplaceAddress] = useState('');
-  const [unlockPass, setUnlockPass] = useState('');
-  const [phrase, setPhrase] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -82,7 +79,7 @@ export function Wallet() {
 
   if (!data) return <div className="sb-page">{error ? <p className="sb-notice sb-notice--error">{error}</p> : <MesinBelumTerhubung />}</div>;
 
-  const { wallet, signer, balance, solPrice, devFee, gates, live } = data;
+  const { wallet, balance, solPrice, devFee, live } = data;
   const needPassphrase = !data.passphraseConfigured;
   const passphraseReady = !needPassphrase || (walletPass.length >= data.passphraseMinLength && walletPass === walletPass2);
 
@@ -123,19 +120,14 @@ export function Wallet() {
         />
         <small>Just paste it — DEX AI detects the format itself. Not a recovery phrase. The key is encrypted in the same request, never logged and never shown back.</small>
       </label>
-      <label className="sb-field">
-        Your owner password
-        <input className="sb-input" type="password" autoComplete="current-password" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} />
-        <small>Importing a key asks the same proof as exporting one.</small>
-      </label>
       {passphraseFields}
       {wallet ? (
         <label className="sb-field">
           Type the current wallet address to replace it
           <input className="sb-input sb-key-input" autoComplete="off" spellCheck={false} value={replaceAddress} onChange={(e) => setReplaceAddress(e.target.value)} />
           <small>
-            Replacing retires {wallet.address} (the encrypted keystore is kept, not deleted), locks the
-            signer and revokes live authorization. Move any SOL out of the old wallet first.
+            Replacing retires {wallet.address} (the encrypted keystore is kept, not deleted).
+            Move any SOL out of the old wallet first.
           </small>
         </label>
       ) : null}
@@ -143,17 +135,15 @@ export function Wallet() {
         <button
           type="button"
           className="sb-btn sb-btn--primary"
-          disabled={busy || !privateKey.trim() || !ownerPass || !passphraseReady || (wallet !== null && replaceAddress.trim() !== wallet.address)}
+          disabled={busy || !privateKey.trim() || !passphraseReady || (wallet !== null && replaceAddress.trim() !== wallet.address)}
           onClick={() =>
             void act(async () => {
               const result = await api.importWallet({
                 privateKey: privateKey.trim(),
-                passphrase: ownerPass,
                 ...(needPassphrase ? { walletPassphrase: walletPass } : {}),
                 ...(wallet ? { replaceAddress: replaceAddress.trim() } : {}),
               });
               setPrivateKey('');
-              setOwnerPass('');
               setWalletPass('');
               setWalletPass2('');
               setReplaceAddress('');
@@ -200,7 +190,7 @@ export function Wallet() {
               <p className="sb-sub">
                 Let this machine create a fresh trading wallet (the safer default), or import a dedicated
                 trading wallet you already have. Either way the key lives only here, encrypted, and live
-                trading stays locked behind its gates below.
+                you type its password once when you start live trading — nowhere else.
               </p>
             </div>
           </div>
@@ -254,43 +244,11 @@ export function Wallet() {
             for its own exit.
           </p>
           <div className="sb-facts">
-            <span>Signer <b>{signer.unlocked ? 'unlocked' : 'locked'}</b></span>
-            <span>Control <b>{wallet.verifiedAt ? 'verified by signed challenge' : 'not verified yet'}</b></span>
             <span>Custody <b>encrypted keystore on this machine</b></span>
+            <span>Password asked <b>once, when live trading starts</b></span>
           </div>
           <div className="sb-wallet-form" style={{ marginTop: 18 }}>
-            {!signer.unlocked && needPassphrase ? (
-              <label className="sb-field" style={{ maxWidth: 360 }}>
-                Wallet password
-                <input className="sb-input" type="password" autoComplete="current-password" value={unlockPass} onChange={(e) => setUnlockPass(e.target.value)} />
-              </label>
-            ) : null}
             <div className="sb-actions">
-              {signer.unlocked ? (
-                <button type="button" className="sb-btn" disabled={busy} onClick={() => void act(async () => { await api.lockWallet(); return 'Signer locked. Nothing can be signed until you unlock it again.'; })}>
-                  Lock the signer
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="sb-btn sb-btn--primary"
-                  disabled={busy || (needPassphrase && !unlockPass)}
-                  onClick={() => void act(async () => { await api.unlockWallet(needPassphrase ? unlockPass : undefined); setUnlockPass(''); return 'Signer unlocked on this machine.'; })}
-                >
-                  Unlock the signer
-                </button>
-              )}
-              {!wallet.verifiedAt ? (
-                <button
-                  type="button"
-                  className="sb-btn"
-                  disabled={busy || !signer.unlocked}
-                  title={signer.unlocked ? undefined : 'Unlock the signer first'}
-                  onClick={() => void act(async () => { await api.walletChallenge(); await api.verifyWallet(); return 'Control verified: this machine signed a challenge only this wallet could sign.'; })}
-                >
-                  Verify control
-                </button>
-              ) : null}
               <button type="button" className="sb-btn sb-btn--ghost" onClick={() => setShowImport((v) => !v)}>
                 {showImport ? 'Keep this wallet' : 'Replace with an imported key…'}
               </button>
@@ -340,47 +298,21 @@ export function Wallet() {
           </p>
         </section>
 
-        <section className="sb-card" aria-label="Live gates">
-          <p className="sb-label">The live gates</p>
-          <h2 className="sb-h" style={{ marginTop: 6 }}>{gates.allMet ? 'Every gate is open' : 'Live trading is locked'}</h2>
-          <div className="sb-rows">
-            {gates.gates.map((gate) => (
-              <div className="sb-row" key={gate.key}>
-                <span className={`sb-dot ${gate.met ? 'sb-dot--live' : 'sb-dot--rest'}`} aria-hidden="true" />
-                <span className="sb-grow">
-                  <b>{gate.label}</b>
-                  <span className="sb-muted"> — {gate.detail}{gate.met ? '' : ` · ${gate.action}`}</span>
-                </span>
-                <span className="sb-num">{gate.met ? 'open' : 'waiting'}</span>
-              </div>
-            ))}
-          </div>
-          {wallet?.verifiedAt && !gates.gates.find((g) => g.key === 'owner')?.met ? (
-            <div className="sb-wallet-form" style={{ marginTop: 16 }}>
-              <label className="sb-field">
-                Authorise live trading for this exact wallet
-                <input className="sb-input" autoComplete="off" placeholder={gates.phrase} value={phrase} onChange={(e) => setPhrase(e.target.value)} />
-                <small>Type the phrase exactly. It opens one gate of four — the paper period and the security suite still have to be real.</small>
-              </label>
-              <div className="sb-actions">
-                <button
-                  type="button"
-                  className="sb-btn"
-                  disabled={busy || phrase.trim().toUpperCase() !== gates.phrase}
-                  onClick={() => void act(async () => { await api.authorizeLive(phrase); setPhrase(''); return 'Live trading authorised for this wallet. The other gates still decide.'; })}
-                >
-                  Authorise
-                </button>
-              </div>
-            </div>
-          ) : null}
-          {gates.gates.find((g) => g.key === 'owner')?.met ? (
-            <div className="sb-actions" style={{ marginTop: 16 }}>
-              <button type="button" className="sb-btn sb-btn--danger" disabled={busy} onClick={() => void act(async () => { await api.revokeLive(); return 'Live authorization revoked. The gate is closed again.'; })}>
-                Revoke live authorization
-              </button>
-            </div>
-          ) : null}
+        <section className="sb-card" aria-label="How live trading works">
+          <p className="sb-label">How live trading works</p>
+          <h2 className="sb-h" style={{ marginTop: 6 }}>Flip the switch, fill the ticket, confirm once</h2>
+          <p className="sb-story">
+            There is no waiting period and no ceremony: choose LIVE TRADING at the top, tick your hunters,
+            set a SOL budget and your brakes, type the wallet password, and confirm the real amount once.
+            The hunters then work autonomously — the same decisions as paper, real fills through Jupiter,
+            exits on your brakes, an emergency stop always in reach, and reconciliation against the chain
+            so an uncertain order is settled, never blindly retried.
+          </p>
+          <p className="sb-muted" style={{ marginTop: 10 }}>
+            Quietly, underneath: the key stays encrypted (scrypt + AES-256-GCM) and only ever lives in memory
+            during a live session; the signer will only sign recognised Jupiter swaps; the gas reserve is
+            never spent on a buy, so a position can always pay for its own exit.
+          </p>
         </section>
       </div>
 
@@ -388,9 +320,9 @@ export function Wallet() {
         <h2 className="sb-h">The risk, plainly</h2>
         <p className="sb-story">
           Memecoins can go to zero in minutes, liquidity can vanish before a sell lands, and no score,
-          guard or gate in this software changes that. Live trading can lose everything in this wallet —
+          guard in this software changes that. Live trading can lose everything in this wallet —
           including to bugs, bad prices and a market that simply turns. Trade only SOL you can afford to
-          lose entirely, keep the paper record honest first, and remember the round trip itself costs
+          lose entirely,  remember the round trip itself costs
           money: pool fees, slippage, network fees{devFee.bps ? ` and the ${devFee.percent}% developer fee per side` : ''}.
           This is software you run yourself, not financial advice and not a promise.
         </p>

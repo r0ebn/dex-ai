@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 /**
  * The Hunter Core — the engine's own face, replacing the plain yellow-moon
- * emoji ("make an animation or anything so it
+ * emoji on the owner's order (11 Dec 2026: "make an animation or anything so it
  * looks cooler, as long as it is relevant").
  *
  * One hand-drawn SVG, animated with CSS only (sahabat.css, "The Hunter

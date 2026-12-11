@@ -42,6 +42,10 @@ export interface StrategyTicketSettings {
   trailingPct: number;
   maxPositions: number;
   sizeUsd: number;
+  /** Live tickets only: the position size in SOL. When present it wins — the
+   *  dollar figure is recomputed at Jupiter's fresh SOL price for every buy,
+   *  so a 0.1 SOL ticket stays 0.1 SOL whatever SOL does. */
+  sizeSol?: number;
 }
 
 export const DEFAULT_TICKET_SETTINGS: StrategyTicketSettings = {
@@ -64,7 +68,8 @@ const TICKET_RANGES: Record<keyof StrategyTicketSettings, { min: number; max: nu
   stopLossPct: { min: 0.5, max: 90 },
   trailingPct: { min: 0.5, max: 90, zeroOff: true },
   maxPositions: { min: 1, max: 20, int: true },
-  sizeUsd: { min: 5, max: 10_000 },
+  sizeUsd: { min: 1, max: 10_000 },
+  sizeSol: { min: 0.005, max: 1000 },
 };
 
 /** Merge a partial ticket over the defaults, refusing anything out of range. */
@@ -129,9 +134,13 @@ export function parseStrategyConfig(raw: unknown): SessionStrategyConfig[] | nul
 }
 
 /** The running session's selected keys, or `null` for a legacy session with no recorded selection. */
-export function activeStrategyKeys(db: Db): Set<string> | null {
+/** Which session table a config read means. Paper stays the default everywhere. */
+export type SessionKind = 'paper' | 'live';
+const sessionTable = (kind: SessionKind): string => (kind === 'live' ? 'live_sessions' : 'paper_sessions');
+
+export function activeStrategyKeys(db: Db, kind: SessionKind = 'paper'): Set<string> | null {
   const row = db
-    .prepare(`SELECT strategy_config_json FROM paper_sessions WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`)
+    .prepare(`SELECT strategy_config_json FROM ${sessionTable(kind)} WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`)
     .get() as { strategy_config_json: string | null } | undefined;
   if (!row) return null;
   const config = parseStrategyConfig(row.strategy_config_json);
@@ -256,9 +265,9 @@ export function strategyBudgetStatus(db: Db, strategyKey: string): { budgetUsd: 
 }
 
 /** The running session's full configuration snapshot, or null (none/legacy). */
-export function activeSessionConfig(db: Db): { sessionId: string; config: SessionStrategyConfig[] } | null {
+export function activeSessionConfig(db: Db, kind: SessionKind = 'paper'): { sessionId: string; config: SessionStrategyConfig[] } | null {
   const row = db
-    .prepare(`SELECT id, strategy_config_json FROM paper_sessions WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`)
+    .prepare(`SELECT id, strategy_config_json FROM ${sessionTable(kind)} WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`)
     .get() as { id: string; strategy_config_json: string | null } | undefined;
   if (!row) return null;
   const config = parseStrategyConfig(row.strategy_config_json);
@@ -270,9 +279,9 @@ export function activeSessionConfig(db: Db): { sessionId: string; config: Sessio
  * was started without a 2.0 ticket (global settings and the equal-share budget
  * then keep their previous behaviour, so old sessions never change character).
  */
-export function ticketSettingsFor(db: Db, strategyKey: string | null): StrategyTicketSettings | null {
+export function ticketSettingsFor(db: Db, strategyKey: string | null, kind: SessionKind = 'paper'): StrategyTicketSettings | null {
   if (!strategyKey) return null;
-  return activeSessionConfig(db)?.config.find((c) => c.key === strategyKey)?.settings ?? null;
+  return activeSessionConfig(db, kind)?.config.find((c) => c.key === strategyKey)?.settings ?? null;
 }
 
 /** True when the running session carries 2.0 ticket settings at all. */
@@ -281,20 +290,20 @@ export function sessionHasTicket(db: Db): boolean {
 }
 
 /** Open positions one strategy holds in the running session (its slot count). */
-export function strategyOpenCount(db: Db, sessionId: string, strategyKey: string): number {
+export function strategyOpenCount(db: Db, sessionId: string, strategyKey: string, mode: SessionKind = 'paper'): number {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS n FROM positions
-        WHERE mode = 'paper' AND state = 'open' AND session_id = ? AND strategy_key = ?`,
+        WHERE mode = ? AND state = 'open' AND session_id = ? AND strategy_key = ?`,
     )
-    .get(sessionId, strategyKey) as { n: number };
+    .get(mode, sessionId, strategyKey) as { n: number };
   return row.n;
 }
 
 /** Newest close of a mint, for the re-entry cooldowns. */
-export function lastClosedAt(db: Db, mint: string, strategyKey?: string): string | null {
+export function lastClosedAt(db: Db, mint: string, strategyKey?: string, mode: SessionKind = 'paper'): string | null {
   const row = (strategyKey
-    ? db.prepare(`SELECT MAX(closed_at) AS at FROM positions WHERE mode = 'paper' AND state = 'closed' AND token_mint = ? AND strategy_key = ?`).get(mint, strategyKey)
-    : db.prepare(`SELECT MAX(closed_at) AS at FROM positions WHERE mode = 'paper' AND state = 'closed' AND token_mint = ?`).get(mint)) as { at: string | null };
+    ? db.prepare(`SELECT MAX(closed_at) AS at FROM positions WHERE mode = ? AND state = 'closed' AND token_mint = ? AND strategy_key = ?`).get(mode, mint, strategyKey)
+    : db.prepare(`SELECT MAX(closed_at) AS at FROM positions WHERE mode = ? AND state = 'closed' AND token_mint = ?`).get(mode, mint)) as { at: string | null };
   return row.at;
 }

@@ -109,7 +109,8 @@ export function ownerCredentials(db: Db, now = new Date()): { cookie: string; cs
  * owner gate still runs and verifies the session against the database on every call.
  */
 export function authedApp(options: AppOptions): Express {
-  const app = createApp(options);
+  // Sign-in is off by default in the product; these suites exercise the optional gate on purpose.
+  const app = createApp({ ownerAuth: true, ...options });
   const { cookie, csrf } = ownerCredentials(options.db);
   const wrapper = express();
   wrapper.disable('x-powered-by');

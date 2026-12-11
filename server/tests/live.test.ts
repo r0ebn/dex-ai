@@ -11,8 +11,6 @@ import {
 } from './live-helpers.js';
 import { createSigner, type TradingSigner } from '../src/wallet/signer.js';
 import { createLiveExecutor, verifiedDeltas, type LiveExecutorDeps } from '../src/execution/live.js';
-import { assertLiveAllowed, evaluateLiveGates, LiveGateError } from '../src/wallet/live-gates.js';
-import { recordSecurityCheck } from '../src/wallet/store.js';
 
 const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'; // a memecoin, not SOL itself
 const WSOL = 'So11111111111111111111111111111111111111112';
@@ -59,39 +57,14 @@ function executor(
   return { jupiter, transport, live };
 }
 
-describe('live gates', () => {
-  it('starts fully locked on a fresh database and names every missing gate', () => {
-    const { db } = setup();
-    const report = evaluateLiveGates(db);
-    expect(report.allMet).toBe(false);
-    expect(report.missing.sort()).toEqual(['owner', 'paper', 'security', 'wallet']);
-    for (const gate of report.gates) {
-      expect(gate.detail.length).toBeGreaterThan(0);
-      expect(gate.action.length).toBeGreaterThan(0);
-    }
-    expect(() => assertLiveAllowed(db)).toThrow(LiveGateError);
-  });
-
-  it('counts real paper days and fills, and refuses a stale security run', () => {
-    const { db, address } = setup();
-    meetGates(db, address);
-    const fresh = evaluateLiveGates(db);
-    expect(fresh.allMet).toBe(true);
-    expect(fresh.gates.find((gate) => gate.key === 'paper')?.detail).toMatch(/Paper day 14 of 14/);
-    expect(fresh.gates.find((gate) => gate.key === 'paper')?.detail).toMatch(/12\/10 paper fills/);
-
-    recordSecurityCheck(db, { total: 5, failed: 1 });
-    const failing = evaluateLiveGates(db);
-    expect(failing.allMet).toBe(false);
-    expect(failing.missing).toContain('security');
-  });
-
-  it('locks again when the stored wallet is not the authorized one', () => {
-    const { db, address } = setup();
-    meetGates(db, address);
-    db.prepare('UPDATE wallets SET verified_at = NULL WHERE address = ?').run(address);
-    const report = evaluateLiveGates(db);
-    expect(report.missing).toContain('wallet');
+describe('no eligibility gates (removed 11 Dec 2026)', () => {
+  it('a fresh database with zero paper history can fill a live order through the executor', async () => {
+    const { db, signer, address } = setup();
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM trades WHERE mode = 'paper'`).get() as { n: number }).n).toBe(0);
+    const tx = buildTransaction({ feePayer: address, instructions: [{ programId: JUPITER }] });
+    const { live } = executor(db, signer, address, tx);
+    const result = await live.execute({ side: 'buy', tokenMint: MINT, amountUsd: 10, decimals: 6, idempotencyKey: 'no-gates-1' });
+    expect(result.status).toBe('filled');
   });
 });
 
@@ -198,20 +171,21 @@ describe('rehearsal runs the whole path and changes nothing live', () => {
 });
 
 describe('live execution', () => {
-  it('refuses live orders while the gates are closed and records why', async () => {
+  it('refuses live orders while the wallet is locked and records why', async () => {
     const { db, signer, address } = setup();
+    signer.lock();
     const tx = buildTransaction({ feePayer: address, instructions: [{ programId: JUPITER }] });
     const { live, transport } = executor(db, signer, address, tx);
     const result = await live.execute({ side: 'buy', tokenMint: MINT, amountUsd: 10, idempotencyKey: 'locked-1' });
     expect(result.status).toBe('rejected');
-    expect(result.error).toMatch(/LIVE_LOCKED/);
+    expect(result.error).toMatch(/SIGN_REFUSED/);
     expect(transport.sent).toHaveLength(0);
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(result.orderId) as Record<string, unknown>;
-    expect(order.status).toBe('rejected');
-    expect(String(order.error)).toMatch(/LIVE_LOCKED/);
+    expect(order.status).toBe('failed');
+    expect(String(order.error)).toMatch(/SIGN_REFUSED/);
   });
 
-  it('fills a live buy only when every gate is open, and reconciles the ledger', async () => {
+  it('fills a live buy and reconciles the ledger', async () => {
     const { db, signer, address } = setup();
     meetGates(db, address);
     const tx = buildTransaction({ feePayer: address, instructions: [{ programId: JUPITER }] });

@@ -43,9 +43,12 @@ Done. Start your engine with:
 
 then open http://127.0.0.1:3001 in your browser.
 
-First run: the setup screen asks for a one-time setup token. It is written
-to data/owner-setup-token on this machine (readable only by you); paste it
-once, choose your owner passphrase (12+ characters), and the token burns
-itself. You start in paper mode with play money. Nothing can trade real
-funds until you deliberately pass every live gate.
+The dashboard opens directly - no sign-in screen. It binds 127.0.0.1 only,
+so it is reachable from this machine alone; keep it that way, or turn on
+OWNER_AUTH_ENABLED=true before ever exposing it (see .env).
+
+Pick PAPER TRADING or LIVE TRADING with the big switch at the top. Start
+with paper: play money, same hunters, same brakes. Live trading is built
+but has NOT yet been proven with real money - read docs/LIVE-TEST.md and
+run the tiny test first, with a dedicated wallet you can afford to lose.
 NEXT

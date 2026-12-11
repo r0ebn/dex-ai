@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { HomeProvider } from './hooks/useHome';
+import { ModeProvider } from './hooks/useMode';
 import { SahabatLayout } from './components/SahabatLayout';
 import { HunterCore } from './components/HunterCore';
 import { Rumah } from './pages/Rumah';
@@ -28,6 +29,7 @@ function Tersesat() {
 export default function App() {
   return (
     <HomeProvider>
+      <ModeProvider>
       <SahabatLayout>
         <Routes>
           <Route path="/" element={<Rumah />} />
@@ -47,6 +49,7 @@ export default function App() {
           <Route path="*" element={<Tersesat />} />
         </Routes>
       </SahabatLayout>
+      </ModeProvider>
     </HomeProvider>
   );
 }

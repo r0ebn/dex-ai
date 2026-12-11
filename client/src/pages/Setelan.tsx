@@ -4,7 +4,7 @@ import { api, auth, request, setCsrfToken, type SettingsResponse } from '../lib/
 import { angka, persen, sejak, type SahabatBrain, type SahabatCatatan } from '../lib/sahabat';
 import { Controls } from '../components/Controls';
 
-/** Yang pemilik sentuh di depan; sisanya terlipat. Rem kerugian harian sudah pensiun. */
+/** Yang disentuh pemilik di depan; sisanya terlipat. Rem kerugian harian sudah pensiun. */
 const DEPAN = ['buy_score_threshold', 'scan_interval_seconds', 'max_slippage_bps'];
 const SEMBUNYI = /daily_loss|drawdown|live_trading|trading_mode|system_paused/;
 
@@ -26,6 +26,8 @@ const namaManusia = (k: string) =>
   NAMA[k] ?? k.replace(/_usd$/, ' ($)').replace(/_pct$/, ' (%)').replace(/_seconds$/, ' (seconds)').replace(/_/g, ' ');
 
 export function Setelan() {
+  const [authOn, setAuthOn] = useState(false);
+  useEffect(() => { auth.session().then((x) => setAuthOn(Boolean(x.authEnabled))).catch(() => undefined); }, []);
   const [data, setData] = useState<SettingsResponse | null>(null);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [galat, setGalat] = useState<string | null>(null);
@@ -134,7 +136,7 @@ export function Setelan() {
         <p className="sb-sub">
           Each hunter’s brakes live on the session-start ticket, and day or night is the switch
           up in the header. Here is the Elite threshold, the scan rhythm, and a quiet look at the
-          engine itself. The rest stays neatly folded below. Live trading stays off.
+          engine itself. The rest stays neatly folded below. Paper and live share these brains; the big switch at the top decides which money they hunt with.
         </p>
       </section>
 
@@ -224,7 +226,7 @@ export function Setelan() {
           <Link to="/catatan" className="sb-btn sb-btn--ghost" style={{ textDecoration: 'none' }}>This week’s record</Link>
           <Link to="/" className="sb-btn sb-btn--ghost" style={{ textDecoration: 'none' }}>Start a session</Link>
         </div>
-        <p className="sb-muted" style={{ marginTop: 16 }}>Paper only. Live trading stays off, and there is no switch for it here.</p>
+        <p className="sb-muted" style={{ marginTop: 16 }}>The PAPER | LIVE switch at the top is the only mode control — there is deliberately no second one hiding here.</p>
       </section>
       </div>
 
@@ -250,6 +252,7 @@ export function Setelan() {
       <section className="sb-card sb-card--soft" aria-label="Controls and security">
         <h2 className="sb-h">Controls & security</h2>
         <div style={{ margin: '16px 0 22px' }}><Controls /></div>
+        {authOn ? (<>
         <div className="sb-grid">
           <label className="sb-field">
             Current password
@@ -272,6 +275,14 @@ export function Setelan() {
           </button>
           <span className="sb-muted">New password: at least 12 characters.</span>
         </div>
+        </>) : (
+          <p className="sb-muted" style={{ margin: 0 }}>
+            Sign-in is off: this dashboard opens directly on this machine (loopback). Exposing the server
+            beyond your own computer? Start it with <code>OWNER_AUTH_ENABLED=true</code> and an owner password,
+            and the full sign-in comes back. The wallet key is encrypted either way, and its password is
+            asked once when live trading starts.
+          </p>
+        )}
       </section>
     </div>
   );

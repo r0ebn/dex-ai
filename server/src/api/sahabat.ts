@@ -27,6 +27,21 @@ import { configuredTimeZone, localDayStart } from '../lib/timezone.js';
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,64}$/;
+/**
+ * The DexScreener page for a coin, from data we actually hold — never invented:
+ * the stored pair URL when it really is a DexScreener Solana URL, else the pair
+ * page derived from the stored pair address, else the token page from the mint.
+ * Anything that is not a plausible Solana address gets no link at all.
+ */
+export function dexscreenerUrl(input: { mint: string; pairAddress?: string | null; storedUrl?: string | null }): string | null {
+  const stored = input.storedUrl?.trim();
+  if (stored && /^https:\/\/dexscreener\.com\/solana\/[1-9A-HJ-NP-Za-km-z]{32,64}$/.test(stored)) return stored;
+  if (input.pairAddress && BASE58.test(input.pairAddress)) return `https://dexscreener.com/solana/${input.pairAddress}`;
+  if (BASE58.test(input.mint)) return `https://dexscreener.com/solana/${input.mint}`;
+  return null;
+}
+
 export const HUNTERS = [
   { key: 'new_token', name: 'New Token Hunter' },
   { key: 'momentum', name: 'Momentum Hunter' },
@@ -45,7 +60,7 @@ interface PositionLite {
   entry_price: number; entry_amount_usd: number; qty_remaining: number; cost_basis_usd: number;
   take_profit_pct: number; stop_loss_pct: number; trailing_stop_pct: number;
   last_price: number | null; realized_pnl_usd: number; exit_reason: string | null; session_id: string | null;
-  image_url: string | null;
+  image_url: string | null; pair_address: string; pair_url: string | null;
 }
 
 /**
@@ -79,6 +94,7 @@ const money = (v: number): string => `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(
 export function sahabatHome(db: Db, now = new Date()) {
   const settings = getSettings(db);
   const running = paperRunState(db) === 'running';
+  const liveRunning = Boolean(db.prepare(`SELECT id FROM live_sessions WHERE status = 'running' LIMIT 1`).get());
   const paused = settings.system_paused === true;
   const sessionId = displayPaperSessionId(db);
   const state = sessionId ? equityState(db, 'paper', sessionId) : null;
@@ -87,8 +103,9 @@ export function sahabatHome(db: Db, now = new Date()) {
 
   const open = db
     .prepare(
-      `SELECT p.*, t.image_url AS image_url FROM positions p
+      `SELECT p.*, t.image_url AS image_url, tp.url AS pair_url FROM positions p
          LEFT JOIN tokens t ON t.mint = p.token_mint
+         LEFT JOIN token_pairs tp ON tp.pair_address = p.pair_address
         WHERE p.mode = 'paper' AND p.state = 'open' ORDER BY p.opened_at DESC`,
     )
     .all() as PositionLite[];
@@ -134,6 +151,7 @@ export function sahabatHome(db: Db, now = new Date()) {
       id: p.id,
       symbol: p.symbol,
       mint: p.token_mint,
+      dexscreenerUrl: dexscreenerUrl({ mint: p.token_mint, pairAddress: p.pair_address, storedUrl: p.pair_url }),
       imageUrl: logoUrl(p.image_url),
       strategy: p.strategy_key,
       strategyName: strategyName(p.strategy_key),
@@ -167,7 +185,8 @@ export function sahabatHome(db: Db, now = new Date()) {
   } catch { /* a broken job row only costs the idle line its detail */ }
 
   let idleReason: string | null = null;
-  if (paused) idleReason = 'You paused the engine; open positions are still guarded by their brakes.';
+  if (liveRunning && !running) idleReason = 'A LIVE session is running with real SOL; this Brain is the same hunters thinking.';
+  else   if (paused) idleReason = 'You paused the engine; open positions are still guarded by their brakes.';
   else if (!running) idleReason = 'No session is running yet. Start a session from the ticket when you are ready.';
   else if (block.blocked) idleReason = `A technical guard is holding back new buys (${block.reasons.map((r) => r.key).join(', ')}); the position brakes are still working.`;
   else if (positions.length === 0) {
@@ -188,7 +207,8 @@ export function sahabatHome(db: Db, now = new Date()) {
 
   return {
     updatedAt: now.toISOString(),
-    running,
+    running: running || liveRunning,
+    liveRunning,
     paused,
     sentence,
     idleReason,
@@ -229,14 +249,16 @@ export function sahabatCatatan(db: Db, now = new Date()) {
 
   const closed = (db
     .prepare(
-      `SELECT p.*, t.image_url AS image_url FROM positions p
+      `SELECT p.*, t.image_url AS image_url, tp.url AS pair_url FROM positions p
          LEFT JOIN tokens t ON t.mint = p.token_mint
+         LEFT JOIN token_pairs tp ON tp.pair_address = p.pair_address
         WHERE p.mode = 'paper' AND p.state = 'closed' ORDER BY p.closed_at DESC LIMIT 30`,
     )
     .all() as PositionLite[]).map((p) => ({
     id: p.id,
     symbol: p.symbol,
     mint: p.token_mint,
+    dexscreenerUrl: dexscreenerUrl({ mint: p.token_mint, pairAddress: p.pair_address, storedUrl: p.pair_url }),
     imageUrl: logoUrl(p.image_url),
     strategy: p.strategy_key,
     strategyName: strategyName(p.strategy_key),
@@ -288,7 +310,7 @@ interface DecisionRow {
   id: number; created_at: string; token_mint: string; symbol: string | null;
   action: string; status: string; token_score: number | null; strategy_key: string | null;
   lane: string | null; signals_json: string | null; market_json: string | null;
-  reasoning: string; has_position: number; image_url: string | null;
+  reasoning: string; has_position: number; image_url: string | null; pair_address: string | null; pair_url: string | null;
 }
 
 const parseJson = (raw: string | null): Record<string, unknown> => {
@@ -382,6 +404,7 @@ function brainItem(row: DecisionRow) {
     at: row.created_at,
     symbol: row.symbol,
     mint: row.token_mint,
+    dexscreenerUrl: dexscreenerUrl({ mint: row.token_mint, pairAddress: row.pair_address, storedUrl: row.pair_url }),
     imageUrl: logoUrl(row.image_url),
     strategy: row.strategy_key,
     strategyName: row.strategy_key ? strategyName(row.strategy_key) : null,
@@ -464,22 +487,23 @@ export function sahabatBrain(db: Db, now = new Date()) {
   }
 
   // --- The living stream ----------------------------------------------------
-  const decisionSelect = `SELECT d.id, d.created_at, d.token_mint, d.symbol, d.action, d.status,
+  const decisionSelect = `SELECT d.id, d.created_at, d.token_mint, d.pair_address, d.symbol, d.action, d.status,
       d.token_score, d.strategy_key, d.lane, d.signals_json, d.market_json, d.reasoning,
-      t.image_url AS image_url,
-      EXISTS (SELECT 1 FROM positions p WHERE p.decision_id = d.id AND p.mode = 'paper') AS has_position
-    FROM ai_decisions d LEFT JOIN tokens t ON t.mint = d.token_mint`;
+      t.image_url AS image_url, tp.url AS pair_url,
+      EXISTS (SELECT 1 FROM positions p WHERE p.decision_id = d.id AND p.mode IN ('paper','live')) AS has_position
+    FROM ai_decisions d LEFT JOIN tokens t ON t.mint = d.token_mint
+    LEFT JOIN token_pairs tp ON tp.pair_address = d.pair_address`;
   const recent = (db
     .prepare(`${decisionSelect} ORDER BY d.created_at DESC, d.id DESC LIMIT 48`)
     .all() as DecisionRow[]).map(brainItem);
   const p6Refusals = (db
     .prepare(
-      `SELECT s.id, s.created_at, s.token_mint, s.symbol, s.reason, s.signals_json,
+      `SELECT s.id, s.created_at, s.token_mint, s.pair_address, s.symbol, s.reason, s.signals_json,
               t.image_url AS image_url
          FROM shadow_candidates s LEFT JOIN tokens t ON t.mint = s.token_mint
         WHERE substr(s.reason, 1, 3) = 'p6_' ORDER BY s.created_at DESC, s.id DESC LIMIT 16`,
     )
-    .all() as { id: number; created_at: string; token_mint: string; symbol: string | null; reason: string; signals_json: string | null; image_url: string | null }[])
+    .all() as { id: number; created_at: string; token_mint: string; pair_address: string | null; symbol: string | null; reason: string; signals_json: string | null; image_url: string | null }[])
     .map((row): BrainItem => {
       const signals = parseJson(row.signals_json);
       return {
@@ -487,6 +511,7 @@ export function sahabatBrain(db: Db, now = new Date()) {
         at: row.created_at,
         symbol: row.symbol,
         mint: row.token_mint,
+        dexscreenerUrl: dexscreenerUrl({ mint: row.token_mint, pairAddress: row.pair_address }),
         imageUrl: logoUrl(row.image_url),
         strategy: 'p6',
         strategyName: strategyName('p6'),
@@ -521,12 +546,13 @@ export function sahabatBrain(db: Db, now = new Date()) {
               ? 'AND d.created_at >= ?'
               : 'AND d.id IN (SELECT id FROM ai_decisions WHERE token_score IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 600)'}
        )
-       SELECT latest.id, latest.created_at, latest.token_mint, latest.symbol, latest.action,
+       SELECT latest.id, latest.created_at, latest.token_mint, latest.pair_address, latest.symbol, latest.action,
               latest.status, latest.token_score, latest.strategy_key, latest.lane,
               latest.signals_json, latest.market_json, latest.reasoning,
-              t.image_url AS image_url,
-              EXISTS (SELECT 1 FROM positions p WHERE p.decision_id = latest.id AND p.mode = 'paper') AS has_position
+              t.image_url AS image_url, tp.url AS pair_url,
+              EXISTS (SELECT 1 FROM positions p WHERE p.decision_id = latest.id AND p.mode IN ('paper','live')) AS has_position
          FROM latest LEFT JOIN tokens t ON t.mint = latest.token_mint
+         LEFT JOIN token_pairs tp ON tp.pair_address = latest.pair_address
         WHERE latest.rn = 1
           AND latest.token_mint NOT IN (SELECT token_mint FROM positions WHERE mode = 'paper' AND state = 'open')
         ORDER BY latest.token_score DESC, latest.created_at DESC LIMIT 6`,

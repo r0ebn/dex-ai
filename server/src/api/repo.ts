@@ -444,13 +444,13 @@ export function statusPayload(db: Db) {
     scanIntervalSeconds: Number(settings.scan_interval_seconds ?? 180),
     job,
     uptimeSeconds: Math.round(process.uptime()),
-    version: '2.0.0',
+    version: '0.1.0',
     phase: 5,
     rpcCooldowns: rpcCooldowns(),
     dataCoverage: gaps?.coverage ?? null,
     notes: [
       'Phase 3: Jupiter execution path (quote → sign → send → confirm → verify → reconcile) with an isolated signer.',
-      'Community release: self-hosted, paper first, verified backups and deployment docs.',
+      'Phase 5: release build — verified backups, deployment and runbook docs, release checklist.',
       'Live trading is locked behind four gates; see /api/live/gates.',
     ],
   };

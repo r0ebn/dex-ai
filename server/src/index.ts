@@ -19,6 +19,12 @@ import { createChartService } from './chart/service.js';
 import { createChartAnnotator } from './api/chart.js';
 import { lookupAndAnalyze } from './chart/telegram.js';
 import { haltPaperOnBoot } from './trading/paper-session.js';
+import { haltLiveOnBoot } from './trading/live-session.js';
+import { isLoopbackHost, ownerAuthEnabled } from './config/env.js';
+import { createSigner } from './wallet/signer.js';
+import { createSolanaTransport } from './execution/solana-rpc.js';
+import { createJupiterSwapClient } from './execution/jupiter-swap.js';
+import { createLiveEngine } from './execution/live-engine.js';
 
 const port = Number(process.env.PORT ?? 3001);
 const dbPath = process.env.DATABASE_PATH ?? './data/trader.db';
@@ -28,7 +34,8 @@ const dbPath = process.env.DATABASE_PATH ?? './data/trader.db';
  * every /api route except /api/health now requires an authenticated owner session.
  */
 const host = process.env.HOST?.trim() || '127.0.0.1';
-const loopbackHost = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+const loopbackHost = isLoopbackHost(host);
+const authOn = ownerAuthEnabled();
 
 const db = openDb({ path: dbPath });
 const logger = new Logger(db, (process.env.LOG_LEVEL as LogLevel) ?? 'info');
@@ -39,7 +46,7 @@ const market = createDexScreenerClient();
 // First-run setup is gated by a one-time setup token (OWNER_SETUP_TOKEN, or a 0600 file next to the
 // database), so an anonymous visitor of a public URL cannot claim ownership before the owner does.
 const ownerPassphrase = process.env.OWNER_PASSPHRASE?.trim();
-if (ownerPassphrase) {
+if (authOn && ownerPassphrase) {
   if (ownerPassphrase.length < 12) {
     logger.error('auth', 'OWNER_PASSPHRASE is shorter than 12 characters and was ignored');
   } else if (!hasOwnerPassphrase(db)) {
@@ -49,16 +56,22 @@ if (ownerPassphrase) {
     logger.warn('auth', 'OWNER_PASSPHRASE no longer matches the stored owner passphrase and was ignored');
   }
 }
-if (!hasOwnerPassphrase(db)) {
+if (authOn && !hasOwnerPassphrase(db)) {
   bootstrapSetupToken({ db, logger, dbPath, envToken: process.env.OWNER_SETUP_TOKEN });
 }
-if (!hasOwnerPassphrase(db)) {
+if (authOn && !hasOwnerPassphrase(db)) {
   logger.warn('auth', 'No owner passphrase configured: first-run setup needs the one-time setup token');
 }
-if (!loopbackHost && !hasOwnerPassphrase(db)) {
-  logger.error('auth', `Refusing to bind ${host} without an owner passphrase; set OWNER_PASSPHRASE first`);
+if (!loopbackHost && authOn && !hasOwnerPassphrase(db)) {
+  logger.error('auth', `Refusing to bind ${host} with owner auth on but no owner passphrase; set OWNER_PASSPHRASE first`);
   process.exit(1);
 }
+if (!loopbackHost && !authOn) {
+  // The owner's machine, the owner's call — but never a quiet one.
+  logger.error('auth', `WARNING: binding ${host} (not loopback) with owner sign-in OFF. Anyone who can reach this port can open the dashboard and, with the wallet password, trade real money. Set OWNER_AUTH_ENABLED=true and OWNER_PASSPHRASE, or bind 127.0.0.1.`);
+  console.error(`\n  !! DEX AI is exposed on ${host} with sign-in OFF. Anyone who can reach this port gets the dashboard. Set OWNER_AUTH_ENABLED=true, or use HOST=127.0.0.1.\n`);
+}
+logger.info('auth', authOn ? 'Owner sign-in ON (OWNER_AUTH_ENABLED)' : 'Owner sign-in off — dashboard opens directly on this machine');
 
 const botConfig = validateBotConfig(process.env.TELEGRAM_BOT_TOKEN, process.env.TELEGRAM_ALLOWED_USER_IDS);
 if (!botConfig.ok && botConfig.reason !== 'missing_token') {
@@ -99,10 +112,23 @@ const telegramBot = telegramConfigured
     })
   : undefined;
 
-const scheduler = createScheduler({ db, market, logger, telegram, chart: chartAnnotator });
+// One signer, one transport, one live engine for the API and the scheduler:
+// the wallet password typed at live start unlocks the very key the loop signs with.
+const transport = createSolanaTransport();
+const signer = createSigner({
+  db,
+  lookupLoader: async (tables) => {
+    const data = await transport.getMultipleAccountsBase64(tables);
+    return Object.fromEntries(tables.map((table, i) => [table, data[i]]).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  },
+});
+const jupiter = createJupiterSwapClient();
+const liveEngine = createLiveEngine({ db, logger, signer, jupiter, transport, notify: (k, t) => void telegram.notify(k, t) });
+
+const scheduler = createScheduler({ db, market, logger, telegram, chart: chartAnnotator, liveEngine });
 
 const app = createApp({
-  // Resolved from this module, not the cwd: `npm start` (repo root) and
+  // Relative to this module, so `node server/dist/index.js` (repo root) and
   // `npm --prefix server start` (server/) must both find client/dist.
   staticDir: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist'),
   db,
@@ -114,6 +140,11 @@ const app = createApp({
   telegramConfigured,
   telegramAllowedUsers: telegramAllowedUsers.length,
   dbPath,
+  signer,
+  transport,
+  jupiter,
+  liveEngine,
+  ownerAuth: authOn,
   reschedule: () => scheduler.reschedule(),
 });
 
@@ -144,6 +175,12 @@ if (paperBoot.halted) {
     `Paper session ${paperBoot.session ?? ''} was halted by a backend restart and never resumes on its own. ` +
       'Open positions are preserved untouched; their exits resume as soon as you start a new session from the dashboard.',
   );
+}
+
+const liveBoot = haltLiveOnBoot(db);
+if (liveBoot.halted) {
+  logger.warn('live', 'Live session halted on restart; the wallet key lived only in the old process', { session: liveBoot.session });
+  void telegram.notify('session', `LIVE session ${liveBoot.session ?? ''} was halted by a backend restart and never resumes on its own. Open live positions stay on chain untouched; start live again with the wallet password and reconciliation will settle every uncertain order first.`);
 }
 
 // One message per boot: a process that restarted without saying so is indistinguishable from one
