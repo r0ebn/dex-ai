@@ -104,7 +104,7 @@ sama (skripnya bash biasa); di Windows, pakailah WSL2 dengan Ubuntu, bukan
 Windows asli — itulah jalur yang jujur dan didukung.
 
 ```bash
-git clone <url-repo-ini> dex-ai
+git clone https://github.com/r0ebn/dex-ai dex-ai
 cd dex-ai
 ./setup.sh     # memasang root + server + dashboard, membuat .env, build
 ./start.sh     # satu proses, dashboard + API

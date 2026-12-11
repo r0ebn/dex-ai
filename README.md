@@ -97,7 +97,7 @@ plain bash); on Windows, please use WSL2 with Ubuntu rather than native
 Windows — that is the honest, supported path.
 
 ```bash
-git clone <this-repo-url> dex-ai
+git clone https://github.com/r0ebn/dex-ai dex-ai
 cd dex-ai
 ./setup.sh     # installs root + server + dashboard, creates .env, builds
 ./start.sh     # one process, dashboard + API
